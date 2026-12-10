@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Atölye · Giriş</title>
+<link rel="stylesheet" href="/web/app.css">
+<style>
+  body{align-items:center;justify-content:center;min-height:100vh}
+  .giris{width:360px;max-width:calc(100vw - 40px);padding:38px 34px}
+  .giris .marka-ad{font-size:40px;margin-bottom:6px}
+  .giris form{display:flex;flex-direction:column;gap:16px;margin-top:30px}
+  .giris button{width:100%;padding:12px}
+  .giris .hata{color:var(--kirmizi);font-size:13px;margin:0}
+</style>
+</head>
+<body>
+  <div class="kart giris">
+    <div class="marka-ad">Atölye</div>
+    <div class="marka-alt">Etsy mağaza yöneticisi</div>
+    <form method="post" action="/giris">
+      <label class="alan"><span>Şifre</span><input type="password" name="sifre" autofocus autocomplete="current-password"></label>
+      <p class="hata" id="hata" hidden>Şifre yanlış.</p>
+      <button type="submit">Giriş yap</button>
+    </form>
+  </div>
+  <script>if (location.search.includes("hata")) document.getElementById("hata").hidden = false;</script>
+</body>
+</html>

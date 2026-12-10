@@ -1,0 +1,163 @@
+"""Urun klasorlerini tarama, metin hazirlama ve tek urunu Etsy'ye yukleme."""
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+
+GORSEL_UZANTI = {".jpg", ".jpeg", ".png", ".gif"}
+URUN_DOSYASI = "etsy_urun.json"
+SONUC_DOSYASI = "etsy_sonuc.json"
+META_DOSYASI = "_meta.json"
+
+
+def urun_adi(k):
+    m = json_oku(Path(k) / META_DOSYASI) or {}
+    return m.get("ad") or Path(k).name
+
+
+def dogal_sira(p):
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", p.name)]
+
+
+def gorseller(k):
+    return sorted([f for f in k.iterdir() if f.is_file() and f.suffix.lower() in GORSEL_UZANTI], key=dogal_sira)
+
+
+def pdfler(k):
+    return sorted([f for f in k.iterdir() if f.is_file() and f.suffix.lower() == ".pdf"], key=dogal_sira)
+
+
+def json_oku(f):
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+    except Exception:
+        return None
+
+
+def json_yaz(f, v):
+    f.write_text(json.dumps(v, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def klasorleri_bul(kok):
+    kok = Path(kok)
+    if not kok.is_dir():
+        raise FileNotFoundError(f"Klasör bulunamadı: {kok}")
+    adaylar = [kok] + sorted([p for p in kok.rglob("*") if p.is_dir()], key=lambda p: str(p).lower())
+    return [k for k in adaylar if gorseller(k)]
+
+
+def kontrol(urun):
+    s = []
+    b = urun.get("baslik") or ""
+    if not b:
+        s.append("Başlık boş")
+    elif len(b) > 140:
+        s.append(f"Başlık {len(b)} karakter (en fazla 140)")
+    for ch in "%:&+":
+        if b.count(ch) > 1:
+            s.append(f"'{ch}' başlıkta bir kereden fazla")
+    et = urun.get("etiketler") or []
+    if len(et) > 13:
+        s.append(f"{len(et)} etiket (en fazla 13)")
+    uzun = [t for t in et if len(t) > 20]
+    if uzun:
+        s.append("20 karakteri aşan etiket: " + ", ".join(uzun))
+    return s
+
+
+def urun_bilgisi(k, magaza_ayari=None):
+    urun = json_oku(k / URUN_DOSYASI) or {}
+    sonuc = json_oku(k / SONUC_DOSYASI) or {}
+    m = magaza_ayari or {}
+    resim = gorseller(k)
+    pdf = pdfler(k)
+    bilgi = {
+        "id": k.name, "ad": urun_adi(k), "eklenme": (json_oku(k / META_DOSYASI) or {}).get("eklenme"),
+        "gorseller": [g.name for g in resim[:10]], "gorsel_sayisi": len(resim),
+        "pdfler": [p.name for p in pdf],
+        "baslik": urun.get("baslik", ""), "etiketler": urun.get("etiketler", []),
+        "fiyat": urun.get("fiyat", m.get("fiyat", 4.0)), "adet": urun.get("adet", m.get("adet", 999)),
+        "durum": sonuc.get("durum"), "listing_id": sonuc.get("listing_id"),
+        "duzenle": sonuc.get("duzenle"),
+    }
+    sorun = []
+    if not pdf:
+        sorun.append("Klasörde PDF yok")
+    if bilgi["baslik"]:
+        sorun += kontrol(bilgi)
+    bilgi["sorunlar"] = sorun
+    return bilgi
+
+
+def urun_kaydet(yol, baslik, etiketler, fiyat, adet):
+    k = Path(yol)
+    v = {"baslik": baslik.strip(), "etiketler": [t.strip() for t in etiketler if t.strip()],
+         "fiyat": float(fiyat), "adet": int(adet)}
+    json_yaz(k / URUN_DOSYASI, v)
+    return v
+
+
+def metin_uret(yol, ayar, magaza_ayari):
+    from metin_uret import baslik_etiket_uret
+    if not ayar.get("openai_api_key"):
+        raise RuntimeError("OpenAI anahtarı girilmemiş (Ayarlar sayfası).")
+    k = Path(yol)
+    baslik, etiketler = baslik_etiket_uret(ayar["openai_api_key"], ayar.get("openai_model") or "gpt-4o",
+                                           gorseller(k), urun_adi(k))
+    eski = json_oku(k / URUN_DOSYASI) or {}
+    return urun_kaydet(yol, baslik, etiketler,
+                       eski.get("fiyat", magaza_ayari.get("fiyat", 4.0)),
+                       eski.get("adet", magaza_ayari.get("adet", 999)))
+
+
+def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
+    """Tek urunu yukler. Yarida kalirsa kaldigi yerden devam eder."""
+    k = Path(yol)
+    sonuc_f = k / SONUC_DOSYASI
+    sonuc = json_oku(sonuc_f) or {}
+    if sonuc.get("durum") == "tamam":
+        log("Zaten yüklenmiş, atlandı.")
+        return sonuc
+
+    resim = gorseller(k)[:10]
+    dosya = pdfler(k)[:5]
+    if not dosya:
+        raise RuntimeError("Klasörde PDF yok.")
+
+    urun = json_oku(k / URUN_DOSYASI)
+    if not urun or not urun.get("baslik"):
+        log("Başlık ve etiketler yazılıyor...")
+        urun = metin_uret(yol, ayar, istemci.m)
+    s = kontrol(urun)
+    if s:
+        raise RuntimeError("; ".join(s))
+
+    if not sonuc.get("listing_id"):
+        log("Draft listing açılıyor...")
+        lst = istemci.draft_olustur(urun["baslik"], aciklama, urun["fiyat"], urun["adet"],
+                                    urun["etiketler"], taxonomy_id)
+        sonuc = {"listing_id": lst["listing_id"], "durum": "yukleniyor", "gorseller": [], "dosyalar": []}
+        json_yaz(sonuc_f, sonuc)
+    lid = sonuc["listing_id"]
+
+    for i, g in enumerate(resim, 1):
+        if g.name in sonuc["gorseller"]:
+            continue
+        log(f"Görsel {i}/{len(resim)} yükleniyor...")
+        istemci.gorsel_yukle(lid, g, i)
+        sonuc["gorseller"].append(g.name)
+        json_yaz(sonuc_f, sonuc)
+
+    for i, d in enumerate(dosya, 1):
+        if d.name in sonuc["dosyalar"]:
+            continue
+        log(f"PDF yükleniyor: {d.name}")
+        istemci.dosya_yukle(lid, d, i)
+        sonuc["dosyalar"].append(d.name)
+        json_yaz(sonuc_f, sonuc)
+
+    sonuc.update({"durum": "tamam", "tarih": datetime.now().isoformat(timespec="seconds"),
+                  "duzenle": f"https://www.etsy.com/your/shops/me/listing-editor/edit/{lid}"})
+    json_yaz(sonuc_f, sonuc)
+    log("Draft hazır.")
+    return sonuc

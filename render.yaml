@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: atolye
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 300 --bind 0.0.0.0:$PORT
+    healthCheckPath: /saglik
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ATOLYE_SIFRE
+        sync: false
+    disk:
+      name: atolye-veri
+      mountPath: /var/data
+      sizeGB: 1

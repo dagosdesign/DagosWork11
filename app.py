@@ -1,0 +1,392 @@
+"""Atolye - Etsy magaza yoneticisi (web surumu, Render icin)."""
+import io
+import os
+import re
+import secrets
+import shutil
+import threading
+import time
+import traceback
+import uuid
+from datetime import datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
+
+from flask import (Flask, jsonify, redirect, request, send_file, send_from_directory,
+                   session)
+
+import etsy_api
+import urunler
+import veri
+
+KOK = Path(__file__).parent
+app = Flask(__name__, static_folder=None)
+app.config.update(
+    SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
+    MAX_CONTENT_LENGTH=300 * 1024 * 1024,
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=etsy_api.BASE_URL.startswith("https"),
+)
+SIFRE = os.environ.get("ATOLYE_SIFRE", "")
+IZINLI_UZANTI = urunler.GORSEL_UZANTI | {".pdf"}
+
+_bekleyen_onay = {}  # state -> (magaza_adi, verifier, zaman)
+_isler = {}
+
+
+def guvenli_ad(ad):
+    """Dosya adini korur (bosluk, Turkce harf), sadece tehlikeli karakterleri atar."""
+    ad = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", Path(str(ad).replace("\\", "/")).name).strip(" .")
+    return ad[:150]
+
+
+def hata(mesaj, kod=400):
+    return jsonify({"hata": str(mesaj)}), kod
+
+
+def maskele(s):
+    return (s[:4] + "•" * 8 + s[-4:]) if s and len(s) > 10 else ("•" * 8 if s else "")
+
+
+# ---------------------------------------------------------------- giris
+
+ACIK_YOLLAR = {"/giris", "/web/app.css", "/web/giris.html", "/oauth/callback", "/saglik"}
+
+
+@app.before_request
+def giris_kontrol():
+    if request.path in ACIK_YOLLAR or session.get("giris"):
+        return None
+    if not SIFRE:
+        return "ATOLYE_SIFRE ortam degiskeni tanimli degil. Render > Environment bolumunden ekle.", 500
+    if request.path.startswith("/api/"):
+        return hata("Oturum kapandi, sayfayi yenile.", 401)
+    return redirect("/giris")
+
+
+@app.get("/giris")
+def giris_sayfa():
+    return send_from_directory(KOK / "web", "giris.html")
+
+
+@app.post("/giris")
+def giris():
+    if SIFRE and secrets.compare_digest(request.form.get("sifre", ""), SIFRE):
+        session.permanent = True
+        session["giris"] = True
+        return redirect("/")
+    time.sleep(1.5)
+    return redirect("/giris?hata=1")
+
+
+@app.get("/cikis")
+def cikis():
+    session.clear()
+    return redirect("/giris")
+
+
+@app.get("/saglik")
+def saglik():
+    return "ok"
+
+
+# ---------------------------------------------------------------- sayfa
+
+@app.get("/")
+def ana():
+    return send_from_directory(KOK / "web", "index.html")
+
+
+@app.get("/web/<path:ad>")
+def statik(ad):
+    return send_from_directory(KOK / "web", ad)
+
+
+# ---------------------------------------------------------------- ayarlar & magazalar
+
+@app.get("/api/durum")
+def durum():
+    v = veri.oku()
+    magazalar = []
+    for ad, m in v["magazalar"].items():
+        m = {**veri.VARSAYILAN_MAGAZA, **m}
+        magazalar.append({
+            "ad": ad, "bagli": bool(m.get("refresh_token")), "shop_adi": m.get("shop_adi"),
+            "keystring": maskele(m["keystring"]), "secret_var": bool(m["shared_secret"]),
+            "fiyat": m["fiyat"], "adet": m["adet"], "kategori": m["kategori"],
+            "otomatik_yenile": m["otomatik_yenile"], "aciklama": m["aciklama"],
+        })
+    return jsonify({"openai_var": bool(v.get("openai_api_key")),
+                    "openai_anahtar": maskele(v.get("openai_api_key", "")),
+                    "openai_model": v.get("openai_model", "gpt-4o"), "magazalar": magazalar,
+                    "callback": etsy_api.REDIRECT_URI})
+
+
+@app.post("/api/ayarlar")
+def ayarlar_kaydet():
+    d = request.get_json()
+    v = veri.oku()
+    if d.get("openai_api_key"):
+        v["openai_api_key"] = d["openai_api_key"].strip()
+    if d.get("openai_model"):
+        v["openai_model"] = d["openai_model"].strip()
+    veri.yaz(v)
+    return jsonify({"ok": True})
+
+
+@app.post("/api/magaza")
+def magaza_kaydet():
+    d = request.get_json()
+    ad = (d.get("ad") or "").strip()
+    if not ad:
+        return hata("Mağaza adı boş olamaz.")
+    mevcut = veri.oku()["magazalar"].get(ad, {})
+    alan = {
+        "fiyat": float(d.get("fiyat") or 4), "adet": int(d.get("adet") or 999),
+        "kategori": (d.get("kategori") or "3D Printer Files").strip(),
+        "otomatik_yenile": bool(d.get("otomatik_yenile", True)),
+        "aciklama": d.get("aciklama") or "",
+    }
+    if d.get("keystring"):
+        alan["keystring"] = d["keystring"].strip()
+    if d.get("shared_secret"):
+        alan["shared_secret"] = d["shared_secret"].strip()
+    if not (alan.get("keystring") or mevcut.get("keystring")):
+        return hata("Keystring gerekli.")
+    if not (alan.get("shared_secret") or mevcut.get("shared_secret")):
+        return hata("Shared secret gerekli.")
+    if len(alan["aciklama"]) > 5000:
+        return hata("Açıklama 5000 karakteri aşamaz.")
+    if mevcut.get("kategori") != alan["kategori"]:
+        alan["taxonomy_id"] = None
+    veri.magaza_guncelle(ad, **alan)
+    return jsonify({"ok": True})
+
+
+@app.delete("/api/magaza/<ad>")
+def magaza_sil(ad):
+    v = veri.oku()
+    v["magazalar"].pop(ad, None)
+    veri.yaz(v)
+    return jsonify({"ok": True})
+
+
+@app.get("/baglan/<ad>")
+def baglan(ad):
+    try:
+        m = veri.magaza(ad)
+    except KeyError as e:
+        return str(e), 404
+    url, state, verifier = etsy_api.onay_adresi(m["keystring"])
+    _bekleyen_onay[state] = (ad, verifier, time.time())
+    for s in [s for s, v in _bekleyen_onay.items() if time.time() - v[2] > 900]:
+        _bekleyen_onay.pop(s, None)
+    return redirect(url)
+
+
+@app.get("/oauth/callback")
+def oauth_callback():
+    state = request.args.get("state", "")
+    if state not in _bekleyen_onay:
+        return redirect("/#magazalar?hata=Onay oturumu bulunamadı, tekrar dene.")
+    ad, verifier, _ = _bekleyen_onay.pop(state)
+    if "code" not in request.args:
+        msg = request.args.get("error_description") or request.args.get("error") or "Onay verilmedi"
+        return redirect(f"/#magazalar?hata={msg}")
+    try:
+        shop = etsy_api.kodu_tokena_cevir(ad, request.args["code"], verifier)
+    except Exception as e:
+        return redirect(f"/#magazalar?hata={e}")
+    return redirect(f"/#magazalar?baglandi={shop or ad}")
+
+
+# ---------------------------------------------------------------- urunler
+
+def urun_klasoru(uid):
+    if not re.fullmatch(r"[a-f0-9]{12}", uid or ""):
+        raise KeyError("Geçersiz ürün")
+    k = veri.URUN_KOK / uid
+    if not k.is_dir():
+        raise KeyError("Ürün bulunamadı")
+    return k
+
+
+def tum_urunler():
+    if not veri.URUN_KOK.exists():
+        return []
+    ks = [k for k in veri.URUN_KOK.iterdir() if k.is_dir()]
+    bilgi = [urunler.urun_bilgisi(k) for k in ks]
+    return sorted(bilgi, key=lambda u: (u["durum"] == "tamam", u.get("eklenme") or "", u["ad"].lower()))
+
+
+@app.get("/api/urunler")
+def urun_listesi():
+    return jsonify({"urunler": tum_urunler()})
+
+
+@app.post("/api/urun-ekle")
+def urun_ekle():
+    """Bir urun klasorunun dosyalarini alir. Ayni adda bekleyen urun varsa uzerine yazar."""
+    ad = (request.form.get("ad") or "").strip()[:200]
+    dosyalar = [f for f in request.files.getlist("dosya")
+                if Path(f.filename or "").suffix.lower() in IZINLI_UZANTI]
+    if not ad or not dosyalar:
+        return hata("Klasörde görsel ya da PDF yok.")
+    hedef = None
+    for u in tum_urunler():
+        if u["ad"] == ad and u["durum"] is None:
+            hedef = veri.URUN_KOK / u["id"]
+            for f in hedef.iterdir():
+                if f.suffix.lower() in IZINLI_UZANTI:
+                    f.unlink()
+            break
+    if hedef is None:
+        hedef = veri.URUN_KOK / uuid.uuid4().hex[:12]
+        hedef.mkdir(parents=True)
+        urunler.json_yaz(hedef / urunler.META_DOSYASI,
+                         {"ad": ad, "eklenme": datetime.now().isoformat(timespec="seconds")})
+    for f in dosyalar:
+        isim = guvenli_ad(f.filename) or uuid.uuid4().hex[:6] + Path(f.filename).suffix
+        f.save(hedef / isim)
+    return jsonify(urunler.urun_bilgisi(hedef))
+
+
+@app.delete("/api/urun/<uid>")
+def urun_sil(uid):
+    try:
+        shutil.rmtree(urun_klasoru(uid))
+    except KeyError as e:
+        return hata(e, 404)
+    return jsonify({"ok": True})
+
+
+@app.post("/api/yuklenenleri-temizle")
+def yuklenenleri_temizle():
+    n = 0
+    for u in tum_urunler():
+        if u["durum"] == "tamam":
+            shutil.rmtree(veri.URUN_KOK / u["id"], ignore_errors=True)
+            n += 1
+    return jsonify({"silinen": n})
+
+
+@lru_cache(maxsize=512)
+def _kucuk(yol, mtime):
+    from PIL import Image
+    im = Image.open(yol).convert("RGB")
+    im.thumbnail((520, 520))
+    buf = io.BytesIO(); im.save(buf, "JPEG", quality=82)
+    return buf.getvalue()
+
+
+@app.get("/api/gorsel/<uid>/<ad>")
+def gorsel(uid, ad):
+    try:
+        p = urun_klasoru(uid) / guvenli_ad(ad)
+    except KeyError:
+        return "", 404
+    if not p.is_file() or p.suffix.lower() not in urunler.GORSEL_UZANTI:
+        return "", 404
+    r = send_file(io.BytesIO(_kucuk(str(p), p.stat().st_mtime)), mimetype="image/jpeg")
+    r.headers["Cache-Control"] = "private, max-age=86400"
+    return r
+
+
+@app.post("/api/urun-kaydet")
+def urun_kaydet():
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+        urunler.urun_kaydet(k, d.get("baslik", ""), d.get("etiketler", []),
+                            d.get("fiyat", 4), d.get("adet", 999))
+        return jsonify(urunler.urun_bilgisi(k))
+    except Exception as e:
+        return hata(e)
+
+
+@app.post("/api/metin-uret")
+def metin_uret():
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+        m = veri.magaza(d["magaza"]) if d.get("magaza") else {}
+        urunler.metin_uret(k, veri.oku(), m)
+        return jsonify(urunler.urun_bilgisi(k, m))
+    except Exception as e:
+        return hata(e)
+
+
+# ---------------------------------------------------------------- yukleme isi
+
+@app.post("/api/yukle")
+def yukle():
+    d = request.get_json()
+    ad, idler = d.get("magaza"), d.get("idler") or []
+    if not ad:
+        return hata("Mağaza seç.")
+    if not idler:
+        return hata("Yüklenecek ürün seç.")
+    if any(i["durum"] == "calisiyor" for i in _isler.values()):
+        return hata("Şu anda devam eden bir yükleme var.")
+    is_id = uuid.uuid4().hex[:8]
+    _isler[is_id] = {"durum": "calisiyor", "magaza": ad,
+                     "urunler": {i: {"durum": "bekliyor", "mesaj": ""} for i in idler},
+                     "log": [], "ozet": None}
+    threading.Thread(target=_yukleme_isi, args=(is_id, ad, idler), daemon=True).start()
+    return jsonify({"is_id": is_id})
+
+
+def _yukleme_isi(is_id, ad, idler):
+    j = _isler[is_id]
+
+    try:
+        istemci = etsy_api.EtsyMagaza(ad)
+        aciklama = (istemci.m.get("aciklama") or "").strip()
+        if not aciklama:
+            raise RuntimeError("Bu mağazanın açıklama metni boş (Mağazalar sayfası).")
+        taxonomy_id = istemci.kategori_id()
+    except Exception as e:
+        j["log"].append(f"HATA: {e}")
+        for u in j["urunler"].values():
+            u.update(durum="hata", mesaj=str(e))
+        j["durum"] = "bitti"
+        j["ozet"] = {"tamam": 0, "hata": len(idler)}
+        return
+
+    ok = err = 0
+    for uid in idler:
+        try:
+            k = urun_klasoru(uid)
+        except KeyError as e:
+            j["urunler"][uid].update(durum="hata", mesaj=str(e)); err += 1
+            continue
+        isim = urunler.urun_adi(k)
+
+        def log(mesaj, uid=uid, isim=isim):
+            j["urunler"][uid]["mesaj"] = mesaj
+            j["log"].append(f"{isim}: {mesaj}")
+
+        j["urunler"][uid]["durum"] = "yukleniyor"
+        try:
+            s = urunler.urun_yukle(k, istemci, aciklama, taxonomy_id, veri.oku(), log)
+            j["urunler"][uid].update(durum="tamam", duzenle=s.get("duzenle"))
+            ok += 1
+        except Exception as e:
+            traceback.print_exc()
+            j["urunler"][uid].update(durum="hata", mesaj=str(e))
+            j["log"].append(f"{isim}: HATA {e}")
+            err += 1
+    j["durum"] = "bitti"
+    j["ozet"] = {"tamam": ok, "hata": err}
+
+
+@app.get("/api/is/<is_id>")
+def is_durumu(is_id):
+    j = _isler.get(is_id)
+    return jsonify(j) if j else hata("İş bulunamadı", 404)
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 3003)), debug=False, threaded=True)

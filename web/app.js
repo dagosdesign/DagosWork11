@@ -1,0 +1,429 @@
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const durumBilgi = {magazalar: []};
+let urunler = [];
+const secili = new Set();
+
+async function api(yol, govde, yontem) {
+  const r = await fetch(yol, {
+    method: yontem || (govde ? "POST" : "GET"),
+    headers: govde ? {"Content-Type": "application/json"} : {},
+    body: govde ? JSON.stringify(govde) : undefined,
+  });
+  const v = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = "/giris"; throw new Error("Oturum kapandı"); }
+  if (!r.ok) throw new Error(v.hata || `Hata ${r.status}`);
+  return v;
+}
+
+let bildirimZaman;
+function bildir(mesaj, hata) {
+  const b = $("#bildirim");
+  b.textContent = mesaj; b.className = "bildirim goster" + (hata ? " hata" : "");
+  clearTimeout(bildirimZaman);
+  bildirimZaman = setTimeout(() => b.className = "bildirim", hata ? 6000 : 2600);
+}
+
+/* ------------------------------------------------ yönlendirme */
+function git() {
+  const [sayfa, sorgu] = (location.hash.slice(1) || "yukle").split("?");
+  document.querySelectorAll(".sayfa").forEach(s => s.classList.toggle("gizli", s.id !== "s-" + sayfa));
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("aktif", a.dataset.sayfa === sayfa));
+  if (sorgu) {
+    const p = new URLSearchParams(sorgu);
+    if (p.get("baglandi")) bildir(`${p.get("baglandi")} Etsy'ye bağlandı.`);
+    if (p.get("hata")) bildir(p.get("hata"), true);
+    history.replaceState(null, "", "#" + sayfa);
+  }
+}
+window.addEventListener("hashchange", git);
+
+/* ------------------------------------------------ durum */
+async function durumYukle() {
+  Object.assign(durumBilgi, await api("/api/durum"));
+  const sec = $("#magazaSec"), onceki = sec.value || localStorage.getItem("magaza") || "";
+  sec.innerHTML = durumBilgi.magazalar.length
+    ? durumBilgi.magazalar.map(m => `<option value="${esc(m.ad)}">${esc(m.ad)}${m.bagli ? "" : " (bağlı değil)"}</option>`).join("")
+    : `<option value="">Önce mağaza ekle</option>`;
+  if (durumBilgi.magazalar.some(m => m.ad === onceki)) sec.value = onceki;
+
+  $("#yanDurum").innerHTML =
+    durumBilgi.magazalar.map(m => `<div class="satir"><span class="nokta ${m.bagli ? "ok" : ""}"></span>${esc(m.ad)}</div>`).join("") +
+    `<div class="satir"><span class="nokta ${durumBilgi.openai_var ? "ok" : ""}"></span>OpenAI</div>`;
+
+  $("#callbackAdres").textContent = durumBilgi.callback || "";
+  $("#openaiDurum").textContent = durumBilgi.openai_var ? `· kayıtlı (${durumBilgi.openai_anahtar})` : "· girilmemiş";
+  $("#ayarForm").openai_model.value = durumBilgi.openai_model || "gpt-4o";
+  magazalariCiz();
+}
+
+/* ------------------------------------------------ mağazalar */
+function magazalariCiz() {
+  const l = $("#magazaListe");
+  if (!durumBilgi.magazalar.length) {
+    l.innerHTML = `<div class="bos" style="grid-column:1/-1;margin:0"><div class="bos-isaret">◇</div><p>Henüz mağaza yok. <b>+ Mağaza ekle</b> ile başla.</p></div>`;
+    return;
+  }
+  l.innerHTML = durumBilgi.magazalar.map(m => `
+    <div class="kart magaza">
+      <div class="m-ust">
+        <div><div class="m-ad">${esc(m.ad)}</div><div class="m-shop">${m.shop_adi ? "Etsy: " + esc(m.shop_adi) : "Etsy hesabı bağlanmadı"}</div></div>
+        <span class="rozet ${m.bagli ? "ok" : "kotu"}">${m.bagli ? "Bağlı" : "Bağlı değil"}</span>
+      </div>
+      <dl>
+        <dt>Fiyat</dt><dd>$${Number(m.fiyat).toFixed(2)}</dd>
+        <dt>Adet</dt><dd>${m.adet}</dd>
+        <dt>Kategori</dt><dd>${esc(m.kategori)}</dd>
+        <dt>Keystring</dt><dd>${esc(m.keystring)}</dd>
+      </dl>
+      <div class="m-alt">
+        <a href="/baglan/${encodeURIComponent(m.ad)}"><button class="${m.bagli ? "ikincil" : ""} kucuk">${m.bagli ? "Yeniden bağla" : "Etsy'ye bağla"}</button></a>
+        <button class="ikincil kucuk" data-duzenle="${esc(m.ad)}">Düzenle</button>
+        <button class="tehlike kucuk" data-sil="${esc(m.ad)}">Sil</button>
+      </div>
+    </div>`).join("");
+}
+
+function magazaFormAc(m) {
+  const f = $("#magazaForm");
+  f.reset();
+  f.classList.remove("gizli");
+  $("#magazaFormBaslik").textContent = m ? `${m.ad} · düzenle` : "Yeni mağaza";
+  f.ad.readOnly = !!m;
+  if (m) {
+    f.ad.value = m.ad; f.kategori.value = m.kategori; f.fiyat.value = m.fiyat; f.adet.value = m.adet;
+    f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama;
+  }
+  f.keystring.placeholder = f.shared_secret.placeholder = m ? "Değiştirmeyeceksen boş bırak" : "";
+  aciklamaSay();
+  f.scrollIntoView({behavior: "smooth", block: "start"});
+}
+function aciklamaSay() {
+  const n = $("#magazaForm").aciklama.value.length;
+  $("#aciklamaSayac").textContent = `${n} / 5000`;
+}
+$("#magazaForm").aciklama.addEventListener("input", aciklamaSay);
+$("#yeniMagazaBtn").onclick = () => magazaFormAc(null);
+$("#magazaIptal").onclick = () => $("#magazaForm").classList.add("gizli");
+$("#magazaListe").onclick = async e => {
+  const d = e.target.dataset;
+  if (d.duzenle) magazaFormAc(durumBilgi.magazalar.find(m => m.ad === d.duzenle));
+  if (d.sil && confirm(`${d.sil} silinsin mi? (Etsy'deki ürünlere dokunulmaz)`)) {
+    await api("/api/magaza/" + encodeURIComponent(d.sil), null, "DELETE");
+    bildir("Mağaza silindi."); durumYukle();
+  }
+};
+$("#magazaForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api("/api/magaza", {
+      ad: f.ad.value, kategori: f.kategori.value, keystring: f.keystring.value, shared_secret: f.shared_secret.value,
+      fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value,
+    });
+    f.classList.add("gizli");
+    bildir("Kaydedildi. Şimdi 'Etsy'ye bağla'ya bas.");
+    durumYukle();
+  } catch (err) { bildir(err.message, true); }
+};
+
+/* ------------------------------------------------ ayarlar */
+$("#ayarForm").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api("/api/ayarlar", {openai_api_key: e.target.openai_api_key.value, openai_model: e.target.openai_model.value});
+    e.target.openai_api_key.value = "";
+    bildir("Ayarlar kaydedildi."); durumYukle();
+  } catch (err) { bildir(err.message, true); }
+};
+
+/* ------------------------------------------------ ürünler */
+let filtre = "bekleyen";
+$("#magazaSec").onchange = e => localStorage.setItem("magaza", e.target.value);
+
+async function urunleriYukle() {
+  const r = await api("/api/urunler");
+  urunler = r.urunler;
+  for (const id of [...secili]) if (!urunler.some(u => u.id === id && u.durum !== "tamam")) secili.delete(id);
+  urunleriCiz();
+}
+
+/* --- klasör okuma (sürükle-bırak ve klasör seç) --- */
+const UZANTI = /\.(jpe?g|png|gif|pdf)$/i, GORSEL = /\.(jpe?g|png|gif)$/i;
+function girisDosyalari(entry, yol) {
+  return new Promise(res => {
+    if (entry.isFile) entry.file(f => res([{f, yol: yol + f.name}]), () => res([]));
+    else if (entry.isDirectory) {
+      const okuyucu = entry.createReader(), hepsi = [];
+      const oku = () => okuyucu.readEntries(async parti => {
+        if (!parti.length) {
+          const alt = await Promise.all(hepsi.map(e => girisDosyalari(e, yol + entry.name + "/")));
+          res(alt.flat());
+        } else { hepsi.push(...parti); oku(); }
+      }, () => res([]));
+      oku();
+    } else res([]);
+  });
+}
+function grupla(liste) {
+  const gruplar = new Map();
+  for (const {f, yol} of liste) {
+    if (!UZANTI.test(f.name)) continue;
+    const parca = yol.split("/"); parca.pop();
+    const anahtar = parca.join("/") || "(tek dosyalar)";
+    if (!gruplar.has(anahtar)) gruplar.set(anahtar, {ad: parca[parca.length - 1] || f.name.replace(/\.[^.]+$/, ""), dosyalar: []});
+    gruplar.get(anahtar).dosyalar.push(f);
+  }
+  return [...gruplar.values()].filter(g => g.dosyalar.some(f => GORSEL.test(f.name)));
+}
+async function gruplariGonder(gruplar) {
+  if (!gruplar.length) return bildir("Bu klasörlerde görsel içeren ürün bulunamadı.", true);
+  $("#aktarim").classList.remove("gizli");
+  let tamam = 0;
+  for (const [i, g] of gruplar.entries()) {
+    $("#aktarimMetin").textContent = `Siteye yükleniyor ${i + 1}/${gruplar.length}: ${g.ad}`;
+    $("#aktarimCubuk").style.width = `${(i / gruplar.length) * 100}%`;
+    const fd = new FormData();
+    fd.append("ad", g.ad);
+    g.dosyalar.forEach(f => fd.append("dosya", f, f.name));
+    try {
+      const r = await fetch("/api/urun-ekle", {method: "POST", body: fd});
+      const v = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(v.hata || `Hata ${r.status}`);
+      if (v.durum !== "tamam" && v.pdfler.length) secili.add(v.id);
+      tamam++;
+    } catch (err) { bildir(`${g.ad}: ${err.message}`, true); }
+  }
+  $("#aktarimCubuk").style.width = "100%";
+  $("#aktarimMetin").textContent = `${tamam} ürün siteye eklendi.`;
+  setTimeout(() => $("#aktarim").classList.add("gizli"), 2500);
+  filtre = "bekleyen"; sekmeGuncelle();
+  await urunleriYukle();
+}
+const birak = $("#birak");
+["dragenter", "dragover"].forEach(t => birak.addEventListener(t, e => { e.preventDefault(); birak.classList.add("ustunde"); }));
+["dragleave", "drop"].forEach(t => birak.addEventListener(t, () => birak.classList.remove("ustunde")));
+birak.addEventListener("drop", async e => {
+  e.preventDefault();
+  const girisler = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const liste = (await Promise.all(girisler.map(g => girisDosyalari(g, "")))).flat();
+  gruplariGonder(grupla(liste));
+});
+$("#klasorSecBtn").onclick = () => $("#klasorInput").click();
+$("#klasorInput").onchange = e => {
+  const liste = [...e.target.files].map(f => ({f, yol: f.webkitRelativePath || f.name}));
+  e.target.value = "";
+  gruplariGonder(grupla(liste));
+};
+
+/* --- liste --- */
+function sekmeGuncelle() {
+  document.querySelectorAll(".sekme").forEach(b => b.classList.toggle("aktif", b.dataset.filtre === filtre));
+}
+document.querySelectorAll(".sekme").forEach(b => b.onclick = () => { filtre = b.dataset.filtre; sekmeGuncelle(); urunleriCiz(); });
+const gorunen = () => urunler.filter(u => filtre === "yuklenen" ? u.durum === "tamam" : u.durum !== "tamam");
+const gorselUrl = (u, ad) => `/api/gorsel/${u.id}/${encodeURIComponent(ad)}`;
+
+function urunKarti(u) {
+  const bl = u.baslik.length, tn = u.etiketler.length;
+  const rozet = [];
+  if (u.durum === "tamam") rozet.push(`<span class="rozet ok">Etsy'de draft</span>`);
+  else if (u.durum === "yukleniyor") rozet.push(`<span class="rozet isle">Yarıda kaldı</span>`);
+  rozet.push(u.pdfler.length ? `<span class="rozet ok">PDF ✓</span>` : `<span class="rozet kotu">PDF yok</span>`);
+  rozet.push(`<span class="rozet ${u.gorsel_sayisi ? "ok" : "kotu"}">${u.gorsel_sayisi} görsel${u.gorsel_sayisi > 10 ? " (ilk 10)" : ""}</span>`);
+  rozet.push(u.baslik ? `<span class="rozet ok">Metin hazır</span>` : `<span class="rozet">Metin yok</span>`);
+  const ana = u.gorseller[0];
+  const kilitli = u.durum === "tamam";
+  return `
+  <article class="urun ${secili.has(u.id) ? "secili" : ""} ${kilitli ? "tamam" : ""}" data-id="${u.id}">
+    <label class="sec tik">${kilitli ? "" : `<input type="checkbox" class="secim" ${secili.has(u.id) ? "checked" : ""}>`}</label>
+    <div class="medya">
+      ${ana ? `<img class="gorsel-ana" loading="lazy" src="${gorselUrl(u, ana)}">` : `<div class="gorsel-ana"></div>`}
+      <div class="seri">${u.gorseller.slice(0, 6).map((g, i) =>
+        `<img loading="lazy" class="${i === 0 ? "on" : ""}" data-g="1" src="${gorselUrl(u, g)}">`).join("")}</div>
+    </div>
+    <div class="govde">
+      <div class="ust">
+        <div><div class="urun-ad">${esc(u.ad)}</div><div class="urun-yol">${u.pdfler.map(esc).join(", ") || "&nbsp;"}</div></div>
+        <div class="rozetler">${rozet.join("")}</div>
+      </div>
+      <label class="alan"><span>Başlık <em class="sayac ${bl > 140 ? "asim" : ""}" data-s="baslik">${bl} / 140</em></span>
+        <textarea rows="2" class="f-baslik" ${kilitli ? "readonly" : ""} placeholder="Boşsa yüklerken otomatik yazılır">${esc(u.baslik)}</textarea></label>
+      <div class="satir2">
+        <label class="alan"><span>Etiketler (virgülle) <em class="sayac ${tn > 13 ? "asim" : ""}" data-s="etiket">${tn} / 13</em></span>
+          <textarea rows="3" class="f-etiket" ${kilitli ? "readonly" : ""} placeholder="Boşsa otomatik yazılır">${esc(u.etiketler.join(", "))}</textarea></label>
+        <label class="alan"><span>Fiyat $</span><input class="f-fiyat" type="number" step="0.01" value="${u.fiyat}" ${kilitli ? "readonly" : ""}></label>
+        <label class="alan"><span>Adet</span><input class="f-adet" type="number" value="${u.adet}" ${kilitli ? "readonly" : ""}></label>
+      </div>
+      <div class="etiketler">${u.etiketler.map(t => `<span class="etiket ${t.length > 20 ? "uzun" : ""}">${esc(t)}<i>${t.length}</i></span>`).join("")}</div>
+      ${u.sorunlar.length ? `<div class="sorunlar">${u.sorunlar.map(esc).join(" · ")}</div>` : ""}
+      <div class="alt">
+        <div class="durum" data-durum>${kilitli ? `Listing #${u.listing_id}` : ""}</div>
+        <div class="dugmeler">
+          ${u.duzenle ? `<a href="${esc(u.duzenle)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Etsy'de aç</button></a>` : ""}
+          ${kilitli ? "" : `<button class="ikincil kucuk" data-metin>${u.baslik ? "Metni yeniden yaz" : "Metin üret"}</button>`}
+          <button class="tehlike kucuk" data-sil>Sil</button>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+
+function urunleriCiz() {
+  const liste = gorunen();
+  $("#bos").classList.toggle("gizli", urunler.length > 0);
+  $("#ozetBar").classList.toggle("gizli", urunler.length === 0);
+  $("#urunler").innerHTML = liste.length ? liste.map(urunKarti).join("")
+    : (urunler.length ? `<div class="bos"><p>${filtre === "yuklenen" ? "Henüz yüklenmiş ürün yok." : "Bekleyen ürün yok."}</p></div>` : "");
+  ozetGuncelle();
+}
+function ozetGuncelle() {
+  const bekleyen = urunler.filter(u => u.durum !== "tamam").length, yuklu = urunler.length - bekleyen;
+  $("#ozetMetin").innerHTML = `<b>${bekleyen}</b> bekleyen · <b>${secili.size}</b> seçili · ${yuklu} yüklenmiş`;
+  const g = gorunen().filter(u => u.durum !== "tamam");
+  $("#hepsiSec").checked = g.length > 0 && g.every(u => secili.has(u.id));
+  $("#hepsiSec").disabled = !g.length;
+  $("#yukleBtn").textContent = secili.size ? `Seçilenleri yükle (${secili.size})` : "Seçilenleri yükle";
+  $("#yukleBtn").disabled = !secili.size;
+  $("#temizleBtn").classList.toggle("gizli", !yuklu);
+}
+function urunDegistir(yeni) {
+  const i = urunler.findIndex(u => u.id === yeni.id);
+  if (i < 0) return;
+  urunler[i] = {...urunler[i], ...yeni};
+  const el = document.querySelector(`.urun[data-id="${yeni.id}"]`);
+  if (el) el.outerHTML = urunKarti(urunler[i]);
+}
+
+$("#hepsiSec").onchange = e => {
+  gorunen().filter(u => u.durum !== "tamam").forEach(u => e.target.checked ? secili.add(u.id) : secili.delete(u.id));
+  urunleriCiz();
+};
+$("#temizleBtn").onclick = async () => {
+  if (!confirm("Etsy'ye yüklenmiş ürünlerin dosyaları siteden silinsin mi? (Etsy'deki listing'lere dokunulmaz)")) return;
+  const r = await api("/api/yuklenenleri-temizle", {});
+  bildir(`${r.silinen} ürün siteden temizlendi.`);
+  urunleriYukle();
+};
+
+const kartId = el => el.closest(".urun")?.dataset.id;
+$("#urunler").addEventListener("change", e => {
+  const id = kartId(e.target); if (!id) return;
+  if (e.target.classList.contains("secim")) {
+    e.target.checked ? secili.add(id) : secili.delete(id);
+    e.target.closest(".urun").classList.toggle("secili", e.target.checked);
+    ozetGuncelle();
+  } else if (e.target.matches(".f-baslik,.f-etiket,.f-fiyat,.f-adet")) {
+    urunKaydet(e.target.closest(".urun"));
+  }
+});
+$("#urunler").addEventListener("input", e => {
+  const kart = e.target.closest(".urun"); if (!kart) return;
+  if (e.target.classList.contains("f-baslik")) {
+    const n = e.target.value.length, s = kart.querySelector('[data-s="baslik"]');
+    s.textContent = `${n} / 140`; s.classList.toggle("asim", n > 140);
+  }
+  if (e.target.classList.contains("f-etiket")) {
+    const n = etiketAyir(e.target.value).length, s = kart.querySelector('[data-s="etiket"]');
+    s.textContent = `${n} / 13`; s.classList.toggle("asim", n > 13);
+  }
+});
+$("#urunler").addEventListener("click", async e => {
+  const id = kartId(e.target);
+  if (e.target.dataset.g) {
+    const kart = e.target.closest(".urun");
+    kart.querySelector(".gorsel-ana").src = e.target.src;
+    kart.querySelectorAll(".seri img").forEach(i => i.classList.toggle("on", i === e.target));
+  }
+  if (e.target.hasAttribute("data-metin")) metinUret(id, e.target);
+  if (e.target.hasAttribute("data-sil")) {
+    const u = urunler.find(x => x.id === id);
+    if (!confirm(`"${u.ad}" siteden silinsin mi?${u.durum === "tamam" ? " (Etsy'deki listing'e dokunulmaz)" : ""}`)) return;
+    await api("/api/urun/" + id, null, "DELETE");
+    secili.delete(id);
+    urunleriYukle();
+  }
+});
+
+const etiketAyir = s => s.split(",").map(t => t.trim()).filter(Boolean);
+async function urunKaydet(kart) {
+  try {
+    const r = await api("/api/urun-kaydet", {
+      id: kart.dataset.id, baslik: kart.querySelector(".f-baslik").value, etiketler: etiketAyir(kart.querySelector(".f-etiket").value),
+      fiyat: kart.querySelector(".f-fiyat").value, adet: kart.querySelector(".f-adet").value,
+    });
+    urunDegistir(r);
+    bildir("Kaydedildi.");
+  } catch (err) { bildir(err.message, true); }
+}
+async function metinUret(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Yazılıyor…"; }
+  try {
+    urunDegistir(await api("/api/metin-uret", {id, magaza: $("#magazaSec").value}));
+    return true;
+  } catch (err) {
+    bildir(err.message, true);
+    if (btn) { btn.disabled = false; btn.textContent = "Metin üret"; }
+    return false;
+  }
+}
+$("#eksikMetinBtn").onclick = async e => {
+  const eksik = urunler.filter(u => !u.baslik && u.durum !== "tamam");
+  if (!eksik.length) return bildir("Tüm ürünlerin metni hazır.");
+  e.target.disabled = true;
+  for (let i = 0; i < eksik.length; i++) {
+    e.target.textContent = `Yazılıyor ${i + 1}/${eksik.length}…`;
+    if (!await metinUret(eksik[i].id)) break;
+  }
+  e.target.disabled = false; e.target.textContent = "Eksik metinleri üret";
+};
+
+/* ------------------------------------------------ yükleme */
+$("#yukleBtn").onclick = async () => {
+  const magaza = $("#magazaSec").value;
+  const m = durumBilgi.magazalar.find(x => x.ad === magaza);
+  if (!m) return bildir("Önce Mağazalar sayfasından bir mağaza ekle.", true);
+  if (!m.bagli) return bildir(`${magaza} henüz Etsy'ye bağlı değil.`, true);
+  const idler = urunler.filter(u => secili.has(u.id) && u.durum !== "tamam").map(u => u.id);
+  if (!confirm(`${idler.length} ürün ${magaza} mağazasında DRAFT olarak açılacak. Devam?`)) return;
+  try {
+    const {is_id} = await api("/api/yukle", {magaza, idler});
+    isIzle(is_id, idler.length);
+  } catch (err) { bildir(err.message, true); }
+};
+
+function isIzle(id, toplam) {
+  $("#isPanel").classList.remove("gizli");
+  $("#isBaslik").textContent = "Etsy'ye yükleniyor";
+  $("#yukleBtn").disabled = true;
+  const t = setInterval(async () => {
+    let j;
+    try { j = await api("/api/is/" + id); } catch { return; }
+    const biten = Object.values(j.urunler).filter(u => u.durum === "tamam" || u.durum === "hata").length;
+    $("#isSayac").textContent = `${biten} / ${toplam}`;
+    $("#isCubuk").style.width = `${(biten / toplam) * 100}%`;
+    $("#isLog").textContent = j.log.join("\n");
+    $("#isLog").scrollTop = 1e9;
+    for (const [uid, u] of Object.entries(j.urunler)) {
+      const el = document.querySelector(`.urun[data-id="${uid}"] [data-durum]`);
+      if (el && u.durum !== "tamam") { el.textContent = u.durum === "hata" ? "Hata: " + u.mesaj : u.mesaj; el.style.color = u.durum === "hata" ? "var(--kirmizi)" : ""; }
+    }
+    if (j.durum === "bitti") {
+      clearInterval(t);
+      $("#isBaslik").textContent = j.ozet.hata ? "Bitti, hatalar var" : "Tamamlandı";
+      bildir(`${j.ozet.tamam} ürün draft olarak açıldı${j.ozet.hata ? `, ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
+      Object.entries(j.urunler).forEach(([uid, u]) => { if (u.durum === "tamam") secili.delete(uid); });
+      const hatali = Object.entries(j.urunler).filter(([, u]) => u.durum === "hata");
+      await urunleriYukle();
+      for (const [uid, u] of hatali) {
+        const el = document.querySelector(`.urun[data-id="${uid}"] [data-durum]`);
+        if (el) { el.textContent = "Hata: " + u.mesaj; el.style.color = "var(--kirmizi)"; }
+      }
+    }
+  }, 1000);
+}
+$("#isKapat").onclick = () => $("#isPanel").classList.add("gizli");
+
+/* ------------------------------------------------ başlat */
+git();
+durumYukle().then(urunleriYukle).catch(err => bildir(err.message, true));
