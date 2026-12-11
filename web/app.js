@@ -16,6 +16,29 @@ async function api(yol, govde, yontem) {
   return v;
 }
 
+/* ------------------------------------------------ onay kutusu (tarayici penceresi yerine) */
+function onayla(mesaj, evet = "Evet", tehlike = false) {
+  return new Promise(cozum => {
+    const arka = document.createElement("div");
+    arka.className = "onay-arka";
+    arka.innerHTML = `<div class="onay-kutu" role="dialog" aria-modal="true">
+      <p>${esc(mesaj)}</p>
+      <div class="onay-alt">
+        <button class="ikincil" data-c="0">Vazgeç</button>
+        <button class="${tehlike ? "tehlike-dolu" : ""}" data-c="1">${esc(evet)}</button>
+      </div></div>`;
+    const bitir = c => { arka.remove(); document.removeEventListener("keydown", tus); cozum(c); };
+    const tus = e => { if (e.key === "Escape") bitir(false); if (e.key === "Enter") bitir(true); };
+    arka.addEventListener("click", e => {
+      if (e.target === arka) bitir(false);
+      if (e.target.dataset.c) bitir(e.target.dataset.c === "1");
+    });
+    document.addEventListener("keydown", tus);
+    document.body.appendChild(arka);
+    arka.querySelector('[data-c="1"]').focus();
+  });
+}
+
 let bildirimZaman;
 function bildir(mesaj, hata) {
   const b = $("#bildirim");
@@ -109,7 +132,7 @@ $("#magazaIptal").onclick = () => $("#magazaForm").classList.add("gizli");
 $("#magazaListe").onclick = async e => {
   const d = e.target.dataset;
   if (d.duzenle) magazaFormAc(durumBilgi.magazalar.find(m => m.ad === d.duzenle));
-  if (d.sil && confirm(`${d.sil} silinsin mi? (Etsy'deki ürünlere dokunulmaz)`)) {
+  if (d.sil && await onayla(`${d.sil} siteden silinsin mi? (Etsy'deki ürünlere dokunulmaz)`, "Sil", true)) {
     await api("/api/magaza/" + encodeURIComponent(d.sil), null, "DELETE");
     bildir("Mağaza silindi."); durumYukle();
   }
@@ -305,7 +328,7 @@ $("#hepsiSec").onchange = e => {
   urunleriCiz();
 };
 $("#temizleBtn").onclick = async () => {
-  if (!confirm("Etsy'ye yüklenmiş ürünlerin dosyaları siteden silinsin mi? (Etsy'deki listing'lere dokunulmaz)")) return;
+  if (!await onayla("Etsy'ye yüklenmiş ürünlerin dosyaları siteden silinsin mi? (Etsy'deki listing'lere dokunulmaz)", "Temizle", true)) return;
   const r = await api("/api/yuklenenleri-temizle", {});
   bildir(`${r.silinen} ürün siteden temizlendi.`);
   urunleriYukle();
@@ -343,7 +366,7 @@ $("#urunler").addEventListener("click", async e => {
   if (e.target.hasAttribute("data-metin")) metinUret(id, e.target);
   if (e.target.hasAttribute("data-sil")) {
     const u = urunler.find(x => x.id === id);
-    if (!confirm(`"${u.ad}" siteden silinsin mi?${u.durum === "tamam" ? " (Etsy'deki listing'e dokunulmaz)" : ""}`)) return;
+    if (!await onayla(`"${u.ad}" siteden silinsin mi?${u.durum === "tamam" ? " (Etsy'deki listing'e dokunulmaz)" : ""}`, "Sil", true)) return;
     await api("/api/urun/" + id, null, "DELETE");
     secili.delete(id);
     urunleriYukle();
@@ -390,7 +413,7 @@ $("#yukleBtn").onclick = async () => {
   if (!m) return bildir("Önce Mağazalar sayfasından bir mağaza ekle.", true);
   if (!m.bagli) return bildir(`${magaza} henüz Etsy'ye bağlı değil.`, true);
   const idler = urunler.filter(u => secili.has(u.id) && u.durum !== "tamam").map(u => u.id);
-  if (!confirm(`${idler.length} ürün ${magaza} mağazasında DRAFT olarak açılacak (sadece görseller, dosya yüklenmez). Devam?`)) return;
+  if (!await onayla(`${idler.length} ürün ${magaza} mağazasında DRAFT olarak açılacak. Sadece görseller yüklenir, dosya yüklenmez.`, "Draft olarak aç")) return;
   try {
     const {is_id} = await api("/api/yukle", {magaza, idler});
     isIzle(is_id, idler.length);
