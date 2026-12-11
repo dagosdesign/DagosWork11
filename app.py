@@ -17,6 +17,8 @@ from flask import (Flask, jsonify, redirect, request, send_file, send_from_direc
 
 import etsy_api
 import instagram
+import cults
+from urllib.parse import quote
 import urunler
 import veri
 from itsdangerous import BadSignature, URLSafeSerializer
@@ -32,7 +34,7 @@ app.config.update(
     SESSION_COOKIE_SECURE=etsy_api.BASE_URL.startswith("https"),
 )
 SIFRE = os.environ.get("ATOLYE_SIFRE", "")
-IZINLI_UZANTI = urunler.GORSEL_UZANTI | {".pdf"}
+IZINLI_UZANTI = urunler.GORSEL_UZANTI | urunler.MODEL_UZANTI
 
 _bekleyen_onay = {}  # state -> (magaza_adi, verifier, zaman)
 _isler = {}
@@ -59,7 +61,7 @@ ACIK_YOLLAR = {"/giris", "/web/app.css", "/web/giris.html", "/oauth/callback", "
 
 @app.before_request
 def giris_kontrol():
-    if request.path in ACIK_YOLLAR or request.path.startswith("/paylas/") or session.get("giris"):
+    if request.path in ACIK_YOLLAR or request.path.startswith(("/paylas/", "/dosya/")) or session.get("giris"):
         return None
     if not SIFRE:
         return "ATOLYE_SIFRE ortam degiskeni tanimli degil. Render > Environment bolumunden ekle.", 500
@@ -128,6 +130,9 @@ def durum():
             "etiket": m.get("etiket") or "",
             "kapanis": m.get("kapanis") or "",
             "instagram": m.get("instagram") or "", "hashtag": m.get("hashtag") or "",
+            "cults_kullanici": m.get("cults_kullanici") or "", "cults_anahtar": maskele(m.get("cults_anahtar") or ""),
+            "cults_kategori": m.get("cults_kategori") or "", "cults_kategori_adi": m.get("cults_kategori_adi") or "",
+            "cults_bagli": bool(m.get("cults_kullanici") and m.get("cults_anahtar") and m.get("cults_kategori")),
         })
     return jsonify({"openai_var": bool(v.get("openai_api_key")),
                     "openai_anahtar": maskele(v.get("openai_api_key", "")),
@@ -163,7 +168,12 @@ def magaza_kaydet():
         "kapanis": d.get("kapanis") if d.get("kapanis") in urunler.KAPANIS else "",
         "instagram": (d.get("instagram") or "").strip().lstrip("@")[:60],
         "hashtag": " ".join((d.get("hashtag") or "").split())[:600],
+        "cults_kullanici": (d.get("cults_kullanici") or "").strip()[:80],
+        "cults_kategori": str(d.get("cults_kategori") or "").strip()[:40],
+        "cults_kategori_adi": (d.get("cults_kategori_adi") or "").strip()[:120],
     }
+    if d.get("cults_anahtar"):
+        alan["cults_anahtar"] = d["cults_anahtar"].strip()
     if d.get("keystring"):
         alan["keystring"] = d["keystring"].strip()
     if d.get("shared_secret"):
@@ -178,6 +188,19 @@ def magaza_kaydet():
         alan["taxonomy_id"] = None
     veri.magaza_guncelle(ad, **alan)
     return jsonify({"ok": True})
+
+
+@app.post("/api/cults/test")
+def cults_test():
+    """Girilen (ya da kayitli) Cults bilgisiyle baglanir, kategori listesini dondurur."""
+    d = request.get_json()
+    mevcut = veri.oku()["magazalar"].get(d.get("magaza") or "", {})
+    kul = (d.get("cults_kullanici") or mevcut.get("cults_kullanici") or "").strip()
+    anahtar = (d.get("cults_anahtar") or mevcut.get("cults_anahtar") or "").strip()
+    try:
+        return jsonify(cults.hesap(kul, anahtar))
+    except Exception as e:
+        return hata(e)
 
 
 @app.delete("/api/magaza/<ad>")
@@ -248,7 +271,7 @@ def urun_ekle():
     dosyalar = [f for f in request.files.getlist("dosya")
                 if Path(f.filename or "").suffix.lower() in IZINLI_UZANTI]
     if not ad or not dosyalar:
-        return hata("Klasörde görsel ya da PDF yok.")
+        return hata("Klasörde görsel ya da model dosyası yok.")
     hedef = None
     for u in tum_urunler():
         if u["ad"] == ad and u["durum"] is None:
@@ -461,6 +484,69 @@ def paylas_gorsel(jeton):
     return send_file(p, mimetype="image/jpeg") if p else ("", 404)
 
 
+def dosya_linki(uid, ad, stil=""):
+    """Cults'un indirebilmesi icin sifresiz, tahmin edilemez, dosya uzantili link."""
+    jeton = URLSafeSerializer(app.config["SECRET_KEY"], salt="cults-dosya").dumps([uid, ad, stil])
+    return f"{etsy_api.BASE_URL}/dosya/{jeton}/{quote(ad)}"
+
+
+@app.get("/dosya/<jeton>/<path:_ad>")
+def genel_dosya(jeton, _ad):
+    try:
+        uid, ad, stil = URLSafeSerializer(app.config["SECRET_KEY"], salt="cults-dosya").loads(jeton)
+        k = urun_klasoru(uid)
+    except (BadSignature, KeyError, ValueError, TypeError):
+        return "", 404
+    p = k / Path(ad).name
+    if not p.is_file() or p.name.startswith("_"):
+        return "", 404
+    if stil and p.suffix.lower() in urunler.GORSEL_UZANTI:
+        p = urunler.etiketli_gorsel(p, stil) or p
+    return send_file(p, as_attachment=p.suffix.lower() in urunler.MODEL_UZANTI, download_name=Path(ad).name)
+
+
+def cults_yukle(k, ad, log):
+    """Urunu Cults3D'de olusturur (Cults hemen yayinlar). Basariliysa url doner."""
+    f = k / urunler.CULTS_DOSYASI
+    onceki = urunler.json_oku(f) or {}
+    if onceki.get("url"):
+        log("Cults3D'de zaten var, atlandı.")
+        return onceki["url"]
+    m = veri.magaza(ad)
+    urun = urunler.json_oku(k / urunler.URUN_DOSYASI) or {}
+    if not urun.get("baslik"):
+        raise RuntimeError("Başlık yazılmadan Cults3D'ye gönderilmez.")
+    modeller = urunler.model_dosyalari(k)
+    if not modeller:
+        raise RuntimeError("Cults3D için klasörde STL / 3MF / ZIP dosyası yok.")
+    resim = urunler.gorseller(k)[:10]
+    if not resim:
+        raise RuntimeError("Klasörde görsel yok.")
+    stil = m.get("etiket") or ""
+    aciklama = (m.get("aciklama") or "").strip() or urun["baslik"]
+    log("Cults3D'de oluşturuluyor...")
+    url = cults.creation_olustur(
+        m.get("cults_kullanici"), m.get("cults_anahtar"), urun["baslik"], aciklama,
+        [dosya_linki(k.name, g.name, stil) for g in resim],
+        [dosya_linki(k.name, x.name) for x in modeller],
+        m.get("cults_kategori"), urun.get("fiyat") or m.get("fiyat") or 4,
+        etiketler=urun.get("etiketler") or [])
+    urunler.json_yaz(f, {"url": url, "magaza": ad, "tarih": datetime.now().isoformat(timespec="seconds")})
+    log(f"Cults3D'de yayında: {url}")
+    return url
+
+
+@app.post("/api/cults-gonder")
+def cults_gonder():
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id")); veri.magaza(d.get("magaza"))
+        cults_yukle(k, d["magaza"], lambda m: None)
+    except Exception as e:
+        return hata(e)
+    return jsonify(urunler.urun_bilgisi(k))
+
+
 @app.get("/api/instagram/hikaye/<uid>")
 def instagram_hikaye(uid):
     try:
@@ -535,41 +621,31 @@ def yukle():
     return jsonify({"is_id": is_id})
 
 
-HEDEFLER = ("etsy", "gonderi", "hikaye")
+HEDEFLER = ("etsy", "cults", "gonderi", "hikaye")
 IG_AD = {"gonderi": "Instagram gönderisi", "hikaye": "Instagram hikâyesi"}
 
 
 def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):
     j = _isler[is_id]
     ig_turleri = [h for h in hedefler if h in instagram.TURLER]
-    if "etsy" not in hedefler:
-        ok = err = 0
-        for uid in idler:
-            try:
-                k = urun_klasoru(uid)
-                for tur in ig_turleri:
-                    instagram.durum_degistir(k, tur, hazir=True, magaza=ad)
-                isim = urunler.urun_adi(k)
-                mesaj = ", ".join(IG_AD[t] for t in ig_turleri) + " paylaşım sırasına eklendi"
-                j["urunler"][uid].update(durum="tamam", mesaj=mesaj); j["log"].append(f"{isim}: {mesaj}"); ok += 1
-            except Exception as e:
-                j["urunler"][uid].update(durum="hata", mesaj=str(e)); err += 1
-        j["durum"] = "bitti"
-        j["ozet"] = {"tamam": ok, "hata": err, "instagram": ig_turleri}
-        return
-
+    istemci = aciklama = taxonomy_id = None
     try:
-        istemci = etsy_api.EtsyMagaza(ad)
-        aciklama = (istemci.m.get("aciklama") or "").strip()
-        if not aciklama:
-            raise RuntimeError("Bu mağazanın açıklama metni boş (Mağazalar sayfası).")
-        taxonomy_id = istemci.kategori_id()
+        if "etsy" in hedefler:
+            istemci = etsy_api.EtsyMagaza(ad)
+            aciklama = (istemci.m.get("aciklama") or "").strip()
+            if not aciklama:
+                raise RuntimeError("Bu mağazanın açıklama metni boş (Mağazalar sayfası).")
+            taxonomy_id = istemci.kategori_id()
+        if "cults" in hedefler:
+            m = veri.magaza(ad)
+            if not (m.get("cults_kullanici") and m.get("cults_anahtar") and m.get("cults_kategori")):
+                raise RuntimeError("Cults3D bağlantısı eksik: Mağazalar sayfasında kullanıcı adı, API anahtarı ve kategori gir.")
     except Exception as e:
         j["log"].append(f"HATA: {e}")
         for u in j["urunler"].values():
             u.update(durum="hata", mesaj=str(e))
         j["durum"] = "bitti"
-        j["ozet"] = {"tamam": 0, "hata": len(idler)}
+        j["ozet"] = {"tamam": 0, "hata": len(idler), "instagram": []}
         return
 
     ok = err = 0
@@ -586,18 +662,24 @@ def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):
             j["log"].append(f"{isim}: {mesaj}")
 
         j["urunler"][uid]["durum"] = "yukleniyor"
-        try:
-            s = urunler.urun_yukle(k, istemci, aciklama, taxonomy_id, veri.oku(), log)
-            for tur in ig_turleri:
-                instagram.durum_degistir(k, tur, hazir=True, magaza=ad)
-                log(f"{IG_AD[tur]} paylaşım sırasına eklendi")
-            j["urunler"][uid].update(durum="tamam", duzenle=s.get("duzenle"))
-            ok += 1
-        except Exception as e:
-            traceback.print_exc()
-            j["urunler"][uid].update(durum="hata", mesaj=str(e))
-            j["log"].append(f"{isim}: HATA {e}")
-            err += 1
+        hatalar, sonuc = [], {}
+        if istemci:
+            try:
+                sonuc = urunler.urun_yukle(k, istemci, aciklama, taxonomy_id, veri.oku(), log)
+            except Exception as e:
+                traceback.print_exc(); hatalar.append(f"Etsy: {e}"); log(f"Etsy HATA: {e}")
+        if "cults" in hedefler:
+            try:
+                cults_yukle(k, ad, log)
+            except Exception as e:
+                traceback.print_exc(); hatalar.append(f"Cults3D: {e}"); log(f"Cults3D HATA: {e}")
+        for tur in ig_turleri:
+            instagram.durum_degistir(k, tur, hazir=True, magaza=ad)
+            log(f"{IG_AD[tur]} paylaşım sırasına eklendi")
+        if hatalar:
+            j["urunler"][uid].update(durum="hata", mesaj=" · ".join(hatalar)); err += 1
+        else:
+            j["urunler"][uid].update(durum="tamam", duzenle=sonuc.get("duzenle"), mesaj="Tamam"); ok += 1
     j["durum"] = "bitti"
     j["ozet"] = {"tamam": ok, "hata": err, "instagram": ig_turleri}
 

@@ -101,6 +101,7 @@ function magazalariCiz() {
         <dt>Adet</dt><dd>${m.adet}</dd>
         <dt>Kategori</dt><dd>${esc(m.kategori)}</dd>
         <dt>Instagram</dt><dd>${m.instagram ? "@" + esc(m.instagram) : "—"}</dd>
+        <dt>Cults3D</dt><dd>${m.cults_bagli ? esc(m.cults_kullanici) + " · " + esc(m.cults_kategori_adi || m.cults_kategori) : (m.cults_kullanici ? "Kategori seçilmedi" : "—")}</dd>
         <dt>Kapanış görseli</dt><dd>${{"3dgs": "3Dgs", "hudarus": "Hudarus"}[m.kapanis] || "Yok"}</dd>
         <dt>Ana görsel etiketi</dt><dd>${{"3dgs": "Teknik kart (lacivert-mercan)", "hudarus": "Köşe hapları (turuncu)"}[m.etiket] || "Yok"}</dd>
         <dt>Keystring</dt><dd>${esc(m.keystring)}</dd>
@@ -122,7 +123,11 @@ function magazaFormAc(m) {
   if (m) {
     f.ad.value = m.ad; f.kategori.value = m.kategori; f.fiyat.value = m.fiyat; f.adet.value = m.adet;
     f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama; f.etiket.value = m.etiket || ""; f.kapanis.value = m.kapanis || ""; f.instagram.value = m.instagram || ""; f.hashtag.value = m.hashtag || "";
+    f.cults_kullanici.value = m.cults_kullanici || "";
   }
+  f.cults_kategori.innerHTML = m && m.cults_kategori
+    ? `<option value="${esc(m.cults_kategori)}">${esc(m.cults_kategori_adi || m.cults_kategori)}</option>` : `<option value="">Önce bağlan</option>`;
+  f.cults_anahtar.placeholder = m && m.cults_anahtar ? `Kayıtlı (${m.cults_anahtar}) · değiştirmeyeceksen boş bırak` : "";
   f.keystring.placeholder = f.shared_secret.placeholder = m ? "Değiştirmeyeceksen boş bırak" : "";
   aciklamaSay();
   f.scrollIntoView({behavior: "smooth", block: "start"});
@@ -149,11 +154,28 @@ $("#magazaForm").onsubmit = async e => {
     await api("/api/magaza", {
       ad: f.ad.value, kategori: f.kategori.value, keystring: f.keystring.value, shared_secret: f.shared_secret.value,
       fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value, kapanis: f.kapanis.value, instagram: f.instagram.value, hashtag: f.hashtag.value,
+      cults_kullanici: f.cults_kullanici.value, cults_anahtar: f.cults_anahtar.value, cults_kategori: f.cults_kategori.value,
+      cults_kategori_adi: f.cults_kategori.value ? f.cults_kategori.selectedOptions[0].textContent.trim() : "",
     });
     f.classList.add("gizli");
     bildir("Kaydedildi. Şimdi 'Etsy'ye bağla'ya bas.");
     durumYukle();
   } catch (err) { bildir(err.message, true); }
+};
+
+$("#cultsTestBtn").onclick = async e => {
+  const f = $("#magazaForm"), b = e.target, secili = f.cults_kategori.value;
+  b.disabled = true; b.textContent = "Bağlanıyor…";
+  try {
+    const r = await api("/api/cults/test", {magaza: f.ad.value, cults_kullanici: f.cults_kullanici.value, cults_anahtar: f.cults_anahtar.value});
+    const sec = id => String(id) === String(secili) ? " selected" : "";
+    f.cults_kategori.innerHTML = `<option value="">Kategori seç</option>` + r.kategoriler.map(k =>
+      (k.children && k.children.length)
+        ? `<optgroup label="${esc(k.name)}"><option value="${esc(k.id)}"${sec(k.id)}>${esc(k.name)} (genel)</option>${k.children.map(c => `<option value="${esc(c.id)}"${sec(c.id)}>${esc(k.name)} › ${esc(c.name)}</option>`).join("")}</optgroup>`
+        : `<option value="${esc(k.id)}"${sec(k.id)}>${esc(k.name)}</option>`).join("");
+    bildir(`Cults3D bağlantısı tamam, ${r.kategoriler.length} kategori geldi. Kategoriyi seçip kaydet.`);
+  } catch (err) { bildir(err.message, true); }
+  b.disabled = false; b.textContent = "Bağlan ve kategorileri getir";
 };
 
 /* ------------------------------------------------ ayarlar */
@@ -177,7 +199,7 @@ async function urunleriYukle() {
 }
 
 /* --- klasör okuma (sürükle-bırak ve klasör seç) --- */
-const UZANTI = /\.(jpe?g|png|gif)$/i, GORSEL = /\.(jpe?g|png|gif)$/i;
+const UZANTI = /\.(jpe?g|png|gif|stl|3mf|zip|obj|step|stp)$/i, GORSEL = /\.(jpe?g|png|gif)$/i;
 function girisDosyalari(entry, yol) {
   return new Promise(res => {
     if (entry.isFile) entry.file(f => res([{f, yol: yol + f.name}]), () => res([]));
@@ -267,6 +289,9 @@ function urunKarti(u) {
     else if (d.hazir) rozet.push(`<span class="rozet isle">${ad} sırada</span>`);
   }
   rozet.push(`<span class="rozet ${u.gorsel_sayisi ? "ok" : "kotu"}">${u.gorsel_sayisi} görsel${u.gorsel_sayisi > 10 ? " (ilk 10)" : ""}</span>`);
+  const md = (u.modeller || []).length;
+  rozet.push(`<span class="rozet ${md ? "ok" : ""}">${md ? md + " model dosyası" : "Model dosyası yok"}</span>`);
+  if (u.cults && u.cults.url) rozet.push(`<span class="rozet ok">Cults3D'de</span>`);
   rozet.push(u.baslik && u.etiketler.length >= 5 ? `<span class="rozet ok">Başlık + etiket hazır</span>` : `<span class="rozet kotu">Başlık/etiket bekleniyor</span>`);
   const ana = u.gorseller[0];
   const kilitli = u.durum === "tamam";
@@ -301,6 +326,8 @@ function urunKarti(u) {
         <div class="dugmeler">
           ${u.duzenle ? `<a href="${esc(u.duzenle)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Etsy'de aç</button></a>` : ""}
           ${kilitli ? `<button class="kucuk" data-guncelle>Etsy'de güncelle</button>` : ""}
+          ${u.cults && u.cults.url ? `<a href="${esc(u.cults.url)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Cults3D'de aç</button></a>`
+            : (u.islendi && md ? `<button class="ikincil kucuk" data-cults>Cults3D'ye gönder</button>` : "")}
           ${kilitli || !durumBilgi.openai_var ? "" : `<button class="ikincil kucuk" data-metin>${u.baslik ? "Metni yeniden yaz" : "Metin üret"}</button>`}
           <button class="tehlike kucuk" data-sil>Sil</button>
         </div>
@@ -321,9 +348,18 @@ function urunleriCiz() {
   $("#yuklenenler").innerHTML = yuklenenAcik ? isl.map(urunKarti).join("") : "";
   hedefGuncelle();
 }
-const HEDEF_ADI = {etsy: "Etsy", gonderi: "Instagram", hikaye: "Instagram hikâye"};
+const HEDEF_ADI = {etsy: "Etsy", cults: "Cults3D", gonderi: "Instagram", hikaye: "Instagram hikâye"};
+function cultsHedefGuncelle() {
+  const m = durumBilgi.magazalar.find(x => x.ad === $("#magazaSec").value) || {};
+  const i = $("#hedefCults input"), acik = !!m.cults_bagli;
+  i.disabled = !acik; if (!acik) i.checked = false;
+  $("#hedefCults").classList.toggle("kapali", !acik);
+  $("#cultsNot").textContent = acik ? `${m.cults_kullanici} hesabında görseller ve STL/3MF dosyalarıyla hemen yayınlanır`
+    : "Bu mağaza için Cults3D bağlı değil. Mağazalar sayfasından kullanıcı adı, API anahtarı ve kategori gir.";
+}
 const seciliHedefler = () => [...document.querySelectorAll("#hedefPanel .hedef input:checked")].map(i => i.value);
 function hedefGuncelle() {
+  cultsHedefGuncelle();
   const h = seciliHedefler(), n = bekleyenler().length;
   $("#yukleBtn").disabled = !h.length || !n;
   $("#yukleBtn").textContent = n ? `Gönder (${n} ürün)` : "Gönder";
@@ -385,6 +421,15 @@ herListe("click", async e => {
       urunDegistir(r); bildir(`Etsy'de güncellendi (${r.magaza}).`);
     } catch (err) { bildir(err.message, true); b.disabled = false; b.textContent = "Etsy'de güncelle"; }
   }
+  if (e.target.hasAttribute("data-cults")) {
+    const u = urunler.find(x => x.id === id), mag = u.magaza || u.ig_magaza || $("#magazaSec").value;
+    const m = durumBilgi.magazalar.find(x => x.ad === mag) || {};
+    if (!m.cults_bagli) return bildir(`${mag} için Cults3D bağlı değil (Mağazalar sayfası).`, true);
+    if (!await onayla(`"${u.ad}" Cults3D'de ${m.cults_kullanici} hesabında görseller ve model dosyalarıyla HEMEN YAYINLANACAK.`, "Yayınla")) return;
+    const b = e.target; b.disabled = true; b.textContent = "Gönderiliyor…";
+    try { urunDegistir(await api("/api/cults-gonder", {id, magaza: mag})); bildir("Cults3D'de yayınlandı."); }
+    catch (err) { bildir(err.message, true); b.disabled = false; b.textContent = "Cults3D'ye gönder"; }
+  }
   if (e.target.hasAttribute("data-sil")) {
     const u = urunler.find(x => x.id === id);
     if (!await onayla(`"${u.ad}" siteden silinsin mi?${u.durum === "tamam" ? " (Etsy'deki listing'e dokunulmaz)" : ""}`, "Sil", true)) return;
@@ -422,13 +467,19 @@ $("#yukleBtn").onclick = async () => {
   if (!m) return bildir("Önce Mağazalar sayfasından bir mağaza ekle.", true);
   if (hedefler.includes("etsy") && !m.bagli) return bildir(`${magaza} henüz Etsy'ye bağlı değil.`, true);
   const liste = bekleyenler(), idler = liste.map(u => u.id);
+  if (hedefler.includes("cults")) {
+    const dosyasiz = liste.filter(u => !(u.modeller || []).length);
+    if (dosyasiz.length) return bildir(`Cults3D için STL/3MF dosyası yok: ${dosyasiz.map(u => u.ad).join(", ")}`, true);
+    if (liste.some(u => !u.baslik)) return bildir("Cults3D için başlık yazılmalı.", true);
+  }
   if (hedefler.includes("etsy") || hedefler.includes("gonderi")) {
     const eksik = liste.filter(u => !u.baslik || u.etiketler.length < 5);
     if (eksik.length) return bildir(`Önce başlık ve etiket yazılmalı: ${eksik.map(u => u.ad).join(", ")}`, true);
   }
   const satir = [];
   if (hedefler.includes("etsy")) satir.push(`Etsy'de ${magaza} mağazasında DRAFT olarak açılacak (dosya yüklenmez).`);
-  const ig = hedefler.filter(h => h !== "etsy").map(h => HEDEF_ADI[h]);
+  if (hedefler.includes("cults")) satir.push(`Cults3D'de ${m.cults_kullanici} hesabında görseller ve model dosyalarıyla HEMEN YAYINLANACAK.`);
+  const ig = hedefler.filter(h => h === "gonderi" || h === "hikaye").map(h => HEDEF_ADI[h]);
   if (ig.length) satir.push(`${ig.join(" ve ")} paylaşım sırasına eklenecek. Paylaşmadan önce Claude onayını alır.`);
   if (!await onayla(`${idler.length} ürün: ${satir.join(" ")}`, "Gönder")) return;
   try {
@@ -439,7 +490,7 @@ $("#yukleBtn").onclick = async () => {
 
 function isIzle(id, toplam, hedefler = ["etsy"]) {
   $("#isPanel").classList.remove("gizli");
-  $("#isBaslik").textContent = hedefler.includes("etsy") ? "Etsy'ye yükleniyor" : "Paylaşım sırasına ekleniyor";
+  $("#isBaslik").textContent = hedefler.includes("etsy") ? "Etsy'ye yükleniyor" : hedefler.includes("cults") ? "Cults3D'ye yükleniyor" : "Paylaşım sırasına ekleniyor";
   $("#yukleBtn").disabled = true;
   const t = setInterval(async () => {
     let j;
@@ -457,7 +508,7 @@ function isIzle(id, toplam, hedefler = ["etsy"]) {
       clearInterval(t);
       $("#isBaslik").textContent = j.ozet.hata ? "Bitti, hatalar var" : "Tamamlandı";
       const igVar = (j.ozet.instagram || []).length;
-      bildir(`${j.ozet.tamam} ürün ${hedefler.includes("etsy") ? "draft olarak açıldı" : "hazırlandı"}${igVar ? ", Instagram sırasına eklendi. Paylaşmak için Claude'a “Instagram sırasını paylaş” yaz" : ""}${j.ozet.hata ? ` · ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
+      bildir(`${j.ozet.tamam} ürün ${hedefler.includes("etsy") ? "draft olarak açıldı" : hedefler.includes("cults") ? "Cults3D'de yayınlandı" : "hazırlandı"}${igVar ? ", Instagram sırasına eklendi. Paylaşmak için Claude'a “Instagram sırasını paylaş” yaz" : ""}${j.ozet.hata ? ` · ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
       const hatali = Object.entries(j.urunler).filter(([, u]) => u.durum === "hata");
       await urunleriYukle();
       for (const [uid, u] of hatali) {

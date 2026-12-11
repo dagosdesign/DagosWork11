@@ -222,3 +222,11 @@ button.tehlike-dolu:hover{background:#e78e7c;border-color:#e78e7c}
 @media (max-width:900px){.urun.ig{grid-template-columns:1fr}.ig-medyalar{justify-content:center}}
 .ig-metin{font-size:13.5px;line-height:1.55}
 .ig-tur .dugmeler{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+.cults-alan{border:1px solid var(--cizgi);border-radius:12px;padding:14px 16px 6px;margin:6px 0 14px}
+.cults-alan legend{padding:0 6px;color:var(--pirinc2);font:400 15px var(--serif)}
+.cults-alan .ince{margin:0 0 10px;font-size:12.5px;color:var(--soluk)}
+.cults-alan a{color:var(--pirinc2)}
+.cults-satir{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px}
+.cults-kat{flex:1;min-width:240px;margin:0}
+.hedef.kapali{opacity:.5;cursor:default}

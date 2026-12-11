@@ -5,6 +5,8 @@ from datetime import datetime
 from pathlib import Path
 
 GORSEL_UZANTI = {".jpg", ".jpeg", ".png", ".gif"}
+MODEL_UZANTI = {".stl", ".3mf", ".zip", ".obj", ".step", ".stp"}
+CULTS_DOSYASI = "cults_sonuc.json"
 URUN_DOSYASI = "etsy_urun.json"
 SONUC_DOSYASI = "etsy_sonuc.json"
 META_DOSYASI = "_meta.json"
@@ -61,6 +63,11 @@ def etiketli_gorsel(kaynak, stil):
 def etiketli_ana_gorsel(k, stil):
     resim = gorseller(Path(k))
     return etiketli_gorsel(resim[0], stil) if resim else None
+
+
+def model_dosyalari(k):
+    return sorted([f for f in Path(k).iterdir() if f.is_file() and f.suffix.lower() in MODEL_UZANTI
+                   and not f.name.startswith("_")], key=dogal_sira)
 
 
 def pdfler(k):
@@ -127,7 +134,10 @@ def urun_bilgisi(k, magaza_ayari=None):
     if ig.get("paylasildi") and not bilgi["instagram"]["gonderi"]["paylasildi"]:
         bilgi["instagram"]["gonderi"]["paylasildi"] = ig["paylasildi"]
     bilgi["ig_magaza"] = ig.get("magaza")
-    bilgi["islendi"] = sonuc.get("durum") == "tamam" or any(v["hazir"] or v["paylasildi"] for v in bilgi["instagram"].values())
+    bilgi["modeller"] = [f.name for f in model_dosyalari(k)]
+    cs = json_oku(k / CULTS_DOSYASI) or {}
+    bilgi["cults"] = {"url": cs.get("url"), "magaza": cs.get("magaza"), "tarih": cs.get("tarih")}
+    bilgi["islendi"] = bool(cs.get("url")) or sonuc.get("durum") == "tamam" or any(v["hazir"] or v["paylasildi"] for v in bilgi["instagram"].values())
     sorun = []
     if not sonuc.get("durum") and (not bilgi["baslik"] or len(bilgi["etiketler"]) < 5):
         sorun.append("Başlık ve en az 5 etiket bekleniyor")
