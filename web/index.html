@@ -15,12 +15,13 @@
   <nav>
     <a href="#yukle" data-sayfa="yukle"><span class="no">01</span>Ürün Yükle</a>
     <a href="#magazalar" data-sayfa="magazalar"><span class="no">02</span>Mağazalar</a>
-    <a href="#ayarlar" data-sayfa="ayarlar"><span class="no">03</span>Ayarlar</a>
+    <a href="#instagram" data-sayfa="instagram"><span class="no">03</span>Instagram</a>
+    <a href="#ayarlar" data-sayfa="ayarlar"><span class="no">04</span>Ayarlar</a>
     <div class="nav-baslik">Yakında</div>
-    <span class="pasif"><span class="no">04</span>Mağaza Denetimi</span>
-    <span class="pasif"><span class="no">05</span>Satış Paneli</span>
-    <span class="pasif"><span class="no">06</span>Görsel Üretimi</span>
-    <span class="pasif"><span class="no">07</span>Pinterest</span>
+    <span class="pasif"><span class="no">05</span>Mağaza Denetimi</span>
+    <span class="pasif"><span class="no">06</span>Satış Paneli</span>
+    <span class="pasif"><span class="no">07</span>Görsel Üretimi</span>
+    <span class="pasif"><span class="no">08</span>Pinterest</span>
   </nav>
   <div class="yan-alt"><div id="yanDurum"></div><a class="cikis" href="/cikis">Çıkış yap</a></div>
 </aside>
@@ -108,6 +109,10 @@
           <option value="3dgs">"This is a 3D STL file" (3Dgs Studio)</option>
           <option value="hudarus">"This listing is digital" (3D Hudarus)</option>
         </select></label>
+      <div class="izgara">
+        <label class="alan"><span>Instagram kullanıcı adı</span><input name="instagram" placeholder="3dgsstudio"></label>
+        <label class="alan"><span>Sabit hashtag'ler (boşlukla)</span><input name="hashtag" placeholder="#3dprinting #stlfiles #3dprintable"></label>
+      </div>
       <label class="tik"><input type="checkbox" name="otomatik_yenile" checked> Listing'ler süresi dolunca otomatik yenilensin</label>
       <label class="alan"><span>Standart açıklama metni <em id="aciklamaSayac"></em></span><textarea name="aciklama" rows="14"></textarea></label>
       <div class="form-alt">
@@ -118,6 +123,26 @@
   </section>
 
   <!-- AYARLAR -->
+  <section id="s-instagram" class="sayfa">
+    <header class="baslik">
+      <div>
+        <h1>Instagram</h1>
+        <p>Etsy'ye yüklenmiş ürünler için Instagram gönderisi: 1080×1080 etiketli görsel, açıklama ve hashtag'ler. Metni düzenle, görseli indir, paylaşınca işaretle.</p>
+      </div>
+    </header>
+    <div class="arac">
+      <label class="alan dar"><span>Mağaza</span><select id="igMagaza"></select></label>
+      <div class="ig-bilgi" id="igBilgi"></div>
+    </div>
+    <div class="ozet" style="margin-top:18px">
+      <div class="sekmeler">
+        <button class="sekme aktif" data-igfiltre="bekleyen">Paylaşılmadı</button>
+        <button class="sekme" data-igfiltre="paylasildi">Paylaşıldı</button>
+      </div>
+    </div>
+    <div id="igListe" class="urunler"></div>
+  </section>
+
   <section id="s-ayarlar" class="sayfa">
     <header class="baslik">
       <div>

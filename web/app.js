@@ -52,6 +52,7 @@ function git() {
   const [sayfa, sorgu] = (location.hash.slice(1) || "yukle").split("?");
   document.querySelectorAll(".sayfa").forEach(s => s.classList.toggle("gizli", s.id !== "s-" + sayfa));
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("aktif", a.dataset.sayfa === sayfa));
+  if (sayfa === "instagram" && durumBilgi.magazalar.length) igYukle();
   if (sorgu) {
     const p = new URLSearchParams(sorgu);
     if (p.get("baglandi")) bildir(`${p.get("baglandi")} Etsy'ye bağlandı.`);
@@ -69,6 +70,9 @@ async function durumYukle() {
     ? durumBilgi.magazalar.map(m => `<option value="${esc(m.ad)}">${esc(m.ad)}${m.bagli ? "" : " (bağlı değil)"}</option>`).join("")
     : `<option value="">Önce mağaza ekle</option>`;
   if (durumBilgi.magazalar.some(m => m.ad === onceki)) sec.value = onceki;
+  const ig = $("#igMagaza"), igOnceki = ig.value || localStorage.getItem("igMagaza") || onceki;
+  ig.innerHTML = sec.innerHTML;
+  if (durumBilgi.magazalar.some(m => m.ad === igOnceki)) ig.value = igOnceki;
 
   $("#yanDurum").innerHTML =
     durumBilgi.magazalar.map(m => `<div class="satir"><span class="nokta ${m.bagli ? "ok" : ""}"></span>${esc(m.ad)}</div>`).join("") +
@@ -97,6 +101,7 @@ function magazalariCiz() {
         <dt>Fiyat</dt><dd>$${Number(m.fiyat).toFixed(2)}</dd>
         <dt>Adet</dt><dd>${m.adet}</dd>
         <dt>Kategori</dt><dd>${esc(m.kategori)}</dd>
+        <dt>Instagram</dt><dd>${m.instagram ? "@" + esc(m.instagram) : "—"}</dd>
         <dt>Kapanış görseli</dt><dd>${{"3dgs": "3Dgs", "hudarus": "Hudarus"}[m.kapanis] || "Yok"}</dd>
         <dt>Ana görsel etiketi</dt><dd>${{"3dgs": "Teknik kart (lacivert-mercan)", "hudarus": "Köşe hapları (turuncu)"}[m.etiket] || "Yok"}</dd>
         <dt>Keystring</dt><dd>${esc(m.keystring)}</dd>
@@ -117,7 +122,7 @@ function magazaFormAc(m) {
   f.ad.readOnly = !!m;
   if (m) {
     f.ad.value = m.ad; f.kategori.value = m.kategori; f.fiyat.value = m.fiyat; f.adet.value = m.adet;
-    f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama; f.etiket.value = m.etiket || ""; f.kapanis.value = m.kapanis || "";
+    f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama; f.etiket.value = m.etiket || ""; f.kapanis.value = m.kapanis || ""; f.instagram.value = m.instagram || ""; f.hashtag.value = m.hashtag || "";
   }
   f.keystring.placeholder = f.shared_secret.placeholder = m ? "Değiştirmeyeceksen boş bırak" : "";
   aciklamaSay();
@@ -144,7 +149,7 @@ $("#magazaForm").onsubmit = async e => {
   try {
     await api("/api/magaza", {
       ad: f.ad.value, kategori: f.kategori.value, keystring: f.keystring.value, shared_secret: f.shared_secret.value,
-      fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value, kapanis: f.kapanis.value,
+      fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value, kapanis: f.kapanis.value, instagram: f.instagram.value, hashtag: f.hashtag.value,
     });
     f.classList.add("gizli");
     bildir("Kaydedildi. Şimdi 'Etsy'ye bağla'ya bas.");
@@ -472,6 +477,91 @@ function isIzle(id, toplam) {
 }
 $("#isKapat").onclick = () => $("#isPanel").classList.add("gizli");
 
+/* ------------------------------------------------ instagram */
+let igGonderiler = [], igFiltre = "bekleyen";
+$("#igMagaza").onchange = e => { localStorage.setItem("igMagaza", e.target.value); igYukle(); };
+document.querySelectorAll("[data-igfiltre]").forEach(b => b.onclick = () => {
+  igFiltre = b.dataset.igfiltre;
+  document.querySelectorAll("[data-igfiltre]").forEach(x => x.classList.toggle("aktif", x === b));
+  igCiz();
+});
+async function igYukle() {
+  const magaza = $("#igMagaza").value; if (!magaza) return;
+  try {
+    const r = await api("/api/instagram?magaza=" + encodeURIComponent(magaza));
+    igGonderiler = r.gonderiler;
+    $("#igBilgi").innerHTML = r.instagram
+      ? `Hesap: <b>@${esc(r.instagram)}</b>`
+      : `Instagram kullanıcı adı girilmemiş. <a href="#magazalar">Mağazalar</a> sayfasından ekleyebilirsin.`;
+    igCiz();
+  } catch (err) { bildir(err.message, true); }
+}
+function igKart(g) {
+  const magaza = encodeURIComponent($("#igMagaza").value);
+  const src = `/api/instagram/gorsel/${g.id}?magaza=${magaza}&v=${encodeURIComponent(g.gorseller[0] || "")}`;
+  const kAsim = g.karakter > 2200, hAsim = g.hashtag > 30;
+  return `<article class="urun ig" data-id="${g.id}">
+    <div></div>
+    <div class="medya"><img class="gorsel-ana" loading="lazy" src="${src}"></div>
+    <div class="govde">
+      <div class="ust">
+        <div><div class="urun-ad">${esc(g.ad)}</div><div class="urun-yol">Etsy listing #${g.listing_id}</div></div>
+        <div class="rozetler">${g.paylasildi ? `<span class="rozet ok">Paylaşıldı · ${esc(g.paylasildi.replace("T", " "))}</span>` : `<span class="rozet">Paylaşılmadı</span>`}</div>
+      </div>
+      <label class="alan"><span>Açıklama <em class="sayac ${kAsim ? "asim" : ""}" data-igs>${g.karakter} / 2200 · ${g.hashtag} / 30 hashtag</em></span>
+        <textarea rows="9" class="ig-metin">${esc(g.metin)}</textarea></label>
+      <div class="alt">
+        <div class="dugmeler">
+          <button class="ikincil kucuk" data-igkopyala>Metni kopyala</button>
+          <a href="${src}&indir=1"><button class="ikincil kucuk">Görseli indir</button></a>
+          <button class="ikincil kucuk" data-igsifirla>Metni yeniden oluştur</button>
+        </div>
+        <div class="dugmeler">
+          <button class="kucuk ${g.paylasildi ? "ikincil" : ""}" data-igpaylasildi="${g.paylasildi ? 0 : 1}">${g.paylasildi ? "Paylaşılmadı yap" : "Paylaşıldı olarak işaretle"}</button>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+function igCiz() {
+  const liste = igGonderiler.filter(g => igFiltre === "paylasildi" ? g.paylasildi : !g.paylasildi);
+  $("#igListe").innerHTML = liste.length ? liste.map(igKart).join("")
+    : `<div class="bos"><div class="bos-isaret">◇</div><p>${igGonderiler.length ? (igFiltre === "paylasildi" ? "Henüz paylaşılan gönderi yok." : "Paylaşılmayı bekleyen gönderi yok.") : "Bu mağazada Etsy'ye yüklenmiş ürün yok. Önce Ürün Yükle sayfasından draft aç."}</p></div>`;
+}
+function igGuncelle(r, id) {
+  const i = igGonderiler.findIndex(g => g.id === id);
+  if (i >= 0) igGonderiler[i] = {...igGonderiler[i], ...r};
+  igCiz();
+}
+$("#igListe").addEventListener("input", e => {
+  if (!e.target.classList.contains("ig-metin")) return;
+  const t = e.target.value, h = (t.match(/#\w+/g) || []).length, s = e.target.closest(".urun").querySelector("[data-igs]");
+  s.textContent = `${t.length} / 2200 · ${h} / 30 hashtag`; s.classList.toggle("asim", t.length > 2200 || h > 30);
+});
+$("#igListe").addEventListener("change", async e => {
+  if (!e.target.classList.contains("ig-metin")) return;
+  const id = e.target.closest(".urun").dataset.id;
+  try { await api("/api/instagram/kaydet", {id, metin: e.target.value, magaza: $("#igMagaza").value}); bildir("Kaydedildi."); }
+  catch (err) { bildir(err.message, true); }
+});
+$("#igListe").addEventListener("click", async e => {
+  const kart = e.target.closest(".urun"); if (!kart) return;
+  const id = kart.dataset.id, magaza = $("#igMagaza").value;
+  if (e.target.hasAttribute("data-igkopyala")) {
+    const t = kart.querySelector(".ig-metin");
+    try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand("copy"); }
+    bildir("Açıklama kopyalandı.");
+  }
+  if (e.target.hasAttribute("data-igsifirla")) {
+    if (!await onayla("Açıklama ürünün başlığı ve etiketlerinden yeniden oluşturulsun mu? Yaptığın düzenlemeler silinir.", "Yeniden oluştur")) return;
+    try { igGuncelle(await api("/api/instagram/sifirla", {id, magaza}), id); } catch (err) { bildir(err.message, true); }
+  }
+  if (e.target.dataset.igpaylasildi !== undefined) {
+    try { igGuncelle(await api("/api/instagram/kaydet", {id, magaza, paylasildi: e.target.dataset.igpaylasildi === "1"}), id); }
+    catch (err) { bildir(err.message, true); }
+  }
+});
+
 /* ------------------------------------------------ başlat */
 git();
-durumYukle().then(urunleriYukle).catch(err => bildir(err.message, true));
+durumYukle().then(() => { urunleriYukle(); if (location.hash.startsWith("#instagram")) igYukle(); }).catch(err => bildir(err.message, true));

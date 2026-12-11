@@ -16,6 +16,7 @@ from flask import (Flask, jsonify, redirect, request, send_file, send_from_direc
                    session)
 
 import etsy_api
+import instagram
 import urunler
 import veri
 
@@ -125,6 +126,7 @@ def durum():
             "otomatik_yenile": m["otomatik_yenile"], "aciklama": m["aciklama"],
             "etiket": m.get("etiket") or "",
             "kapanis": m.get("kapanis") or "",
+            "instagram": m.get("instagram") or "", "hashtag": m.get("hashtag") or "",
         })
     return jsonify({"openai_var": bool(v.get("openai_api_key")),
                     "openai_anahtar": maskele(v.get("openai_api_key", "")),
@@ -158,6 +160,8 @@ def magaza_kaydet():
         "aciklama": d.get("aciklama") or "",
         "etiket": d.get("etiket") if d.get("etiket") in ("3dgs", "hudarus") else "",
         "kapanis": d.get("kapanis") if d.get("kapanis") in urunler.KAPANIS else "",
+        "instagram": (d.get("instagram") or "").strip().lstrip("@")[:60],
+        "hashtag": " ".join((d.get("hashtag") or "").split())[:600],
     }
     if d.get("keystring"):
         alan["keystring"] = d["keystring"].strip()
@@ -376,6 +380,62 @@ def metin_uret():
         return jsonify(urunler.urun_bilgisi(k, m))
     except Exception as e:
         return hata(e)
+
+
+# ---------------------------------------------------------------- instagram
+
+@app.get("/api/instagram")
+def instagram_listesi():
+    ad = request.args.get("magaza", "")
+    try:
+        m = veri.magaza(ad)
+    except KeyError:
+        return hata("Mağaza seç.")
+    sonuc = []
+    for u in tum_urunler():
+        if u["durum"] != "tamam" or (u.get("magaza") and u["magaza"] != ad):
+            continue
+        k = veri.URUN_KOK / u["id"]
+        sonuc.append({**u, **instagram.gonderi(k, m)})
+    return jsonify({"gonderiler": sonuc, "instagram": m.get("instagram") or ""})
+
+
+@app.post("/api/instagram/kaydet")
+def instagram_kaydet():
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+    except KeyError as e:
+        return hata(e, 404)
+    instagram.kaydet(k, d.get("metin"), d.get("paylasildi"))
+    m = veri.magaza(d["magaza"]) if d.get("magaza") in veri.oku()["magazalar"] else {}
+    return jsonify(instagram.gonderi(k, m))
+
+
+@app.post("/api/instagram/sifirla")
+def instagram_sifirla():
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id")); m = veri.magaza(d.get("magaza"))
+    except KeyError as e:
+        return hata(e, 404)
+    urun = urunler.json_oku(k / urunler.URUN_DOSYASI) or {}
+    instagram.kaydet(k, instagram.taslak_metin(urun, m))
+    return jsonify(instagram.gonderi(k, m))
+
+
+@app.get("/api/instagram/gorsel/<uid>")
+def instagram_gorsel(uid):
+    try:
+        k = urun_klasoru(uid); m = veri.magaza(request.args.get("magaza", ""))
+    except KeyError:
+        return "", 404
+    p = instagram.gorsel(k, m)
+    if not p:
+        return "", 404
+    adi = re.sub(r"[^A-Za-z0-9 _-]", "", urunler.urun_adi(k)).strip() or uid
+    return send_file(p, mimetype="image/jpeg", as_attachment=request.args.get("indir") == "1",
+                     download_name=f"{adi} - Instagram.jpg")
 
 
 # ---------------------------------------------------------------- yukleme isi

@@ -13,7 +13,7 @@ _kilit = threading.Lock()
 VARSAYILAN_MAGAZA = {
     "keystring": "", "shared_secret": "",
     "fiyat": 4.0, "adet": 999, "kategori": "3D Printer Files", "taxonomy_id": None,
-    "otomatik_yenile": True, "aciklama": "", "etiket": "", "kapanis": "",
+    "otomatik_yenile": True, "aciklama": "", "etiket": "", "kapanis": "", "instagram": "", "hashtag": "",
     # baglanti bilgileri (uygulama doldurur)
     "access_token": None, "refresh_token": None, "expires_at": 0, "shop_id": None,
     "shop_adi": None, "taxonomy": {},

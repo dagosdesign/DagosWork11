@@ -173,3 +173,9 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .onay-alt{display:flex;justify-content:flex-end;gap:10px}
 button.tehlike-dolu{background:var(--kirmizi);border-color:var(--kirmizi);color:#1a0d09}
 button.tehlike-dolu:hover{background:#e78e7c;border-color:#e78e7c}
+
+/* instagram */
+.ig-bilgi{flex:1;align-self:center;color:var(--soluk);font-size:13px}
+.ig-bilgi b{color:var(--fildisi)}
+.urun.ig{grid-template-columns:0 210px 1fr}
+.ig-metin{font-size:13.5px;line-height:1.55}
