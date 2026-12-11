@@ -19,6 +19,7 @@ import etsy_api
 import instagram
 import urunler
 import veri
+from itsdangerous import BadSignature, URLSafeSerializer
 
 KOK = Path(__file__).parent
 app = Flask(__name__, static_folder=None)
@@ -58,7 +59,7 @@ ACIK_YOLLAR = {"/giris", "/web/app.css", "/web/giris.html", "/oauth/callback", "
 
 @app.before_request
 def giris_kontrol():
-    if request.path in ACIK_YOLLAR or session.get("giris"):
+    if request.path in ACIK_YOLLAR or request.path.startswith("/paylas/") or session.get("giris"):
         return None
     if not SIFRE:
         return "ATOLYE_SIFRE ortam degiskeni tanimli degil. Render > Environment bolumunden ekle.", 500
@@ -396,7 +397,7 @@ def instagram_listesi():
         if u["durum"] != "tamam" or (u.get("magaza") and u["magaza"] != ad):
             continue
         k = veri.URUN_KOK / u["id"]
-        sonuc.append({**u, **instagram.gonderi(k, m)})
+        sonuc.append({**u, **instagram.gonderi(k, m), "genel_link": genel_link(u["id"], ad)})
     return jsonify({"gonderiler": sonuc, "instagram": m.get("instagram") or ""})
 
 
@@ -436,6 +437,26 @@ def instagram_gorsel(uid):
     adi = re.sub(r"[^A-Za-z0-9 _-]", "", urunler.urun_adi(k)).strip() or uid
     return send_file(p, mimetype="image/jpeg", as_attachment=request.args.get("indir") == "1",
                      download_name=f"{adi} - Instagram.jpg")
+
+
+def _imzaci():
+    return URLSafeSerializer(app.config["SECRET_KEY"], salt="instagram-gorsel")
+
+
+def genel_link(uid, magaza):
+    """Instagram'in gorseli cekebilmesi icin sifresiz ama tahmin edilemez link."""
+    return f"{etsy_api.BASE_URL}/paylas/{_imzaci().dumps([uid, magaza])}.jpg"
+
+
+@app.get("/paylas/<jeton>.jpg")
+def paylas_gorsel(jeton):
+    try:
+        uid, ad = _imzaci().loads(jeton)
+        k = urun_klasoru(uid); m = veri.magaza(ad)
+    except (BadSignature, KeyError, ValueError, TypeError):
+        return "", 404
+    p = instagram.gorsel(k, m)
+    return send_file(p, mimetype="image/jpeg") if p else ("", 404)
 
 
 # ---------------------------------------------------------------- yukleme isi
