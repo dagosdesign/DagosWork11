@@ -604,6 +604,20 @@ def etsy_onar():
         return hata(e)
 
 
+@app.post("/api/cults/oku")
+def cults_oku():
+    """Cults3D'ye salt-okunur GraphQL sorgusu (mutation calistirmaz). Hata ayiklama icin."""
+    d = request.get_json()
+    q = (d.get("sorgu") or "").strip()
+    if not q.startswith("{") or "mutation" in q.lower():
+        return hata("Sadece okuma sorgusu.")
+    try:
+        m = veri.magaza(d.get("magaza"))
+        return jsonify(cults.sorgu(m.get("cults_kullanici"), m.get("cults_anahtar"), q))
+    except Exception as e:
+        return hata(e)
+
+
 @app.post("/api/cults-baslik")
 def cults_baslik():
     """Cults'taki urunun adini klasor adiyla esitler."""
