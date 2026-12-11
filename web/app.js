@@ -473,7 +473,6 @@ $("#yukleBtn").onclick = async () => {
   if (hedefler.includes("cults")) {
     const dosyasiz = liste.filter(u => !(u.modeller || []).length);
     if (dosyasiz.length) return bildir(`Cults3D için STL/3MF dosyası yok: ${dosyasiz.map(u => u.ad).join(", ")}`, true);
-    if (liste.some(u => !u.baslik)) return bildir("Cults3D için başlık yazılmalı.", true);
   }
   if (hedefler.includes("etsy") || hedefler.includes("gonderi")) {
     const eksik = liste.filter(u => !u.baslik || u.etiketler.length < 5);

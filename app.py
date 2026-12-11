@@ -531,8 +531,6 @@ def cults_yukle(k, ad, log):
         return onceki["url"]
     m = veri.magaza(ad)
     urun = urunler.json_oku(k / urunler.URUN_DOSYASI) or {}
-    if not urun.get("baslik"):
-        raise RuntimeError("Başlık yazılmadan Cults3D'ye gönderilmez.")
     modeller = urunler.model_dosyalari(k)
     if not modeller:
         raise RuntimeError("Cults3D için klasörde STL / 3MF / ZIP dosyası yok.")
@@ -540,11 +538,11 @@ def cults_yukle(k, ad, log):
     if not resim:
         raise RuntimeError("Klasörde görsel yok.")
     stil = m.get("etiket") or ""
-    aciklama = (m.get("aciklama") or "").strip() or urun["baslik"]
+    aciklama = (m.get("aciklama") or "").strip() or urunler.urun_adi(k)
     ana, _, alt = str(m.get("cults_kategori") or "").partition("|")
     log("Cults3D'de oluşturuluyor...")
     url = cults.creation_olustur(
-        m.get("cults_kullanici"), m.get("cults_anahtar"), urun["baslik"], aciklama,
+        m.get("cults_kullanici"), m.get("cults_anahtar"), urunler.urun_adi(k), aciklama,
         [dosya_linki(k.name, g.name, stil) for g in resim],
         [dosya_linki(k.name, x.name) for x in modeller],
         ana, urun.get("fiyat") or m.get("fiyat") or 4,
@@ -603,6 +601,23 @@ def etsy_onar():
         return jsonify({"listing_id": lid, "yapilan": yapilan})
     except Exception as e:
         traceback.print_exc()
+        return hata(e)
+
+
+@app.post("/api/cults-baslik")
+def cults_baslik():
+    """Cults'taki urunun adini klasor adiyla esitler."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+        cs = urunler.json_oku(k / urunler.CULTS_DOSYASI) or {}
+        if not cs.get("url"):
+            raise RuntimeError("Bu ürün Cults3D'de yok.")
+        m = veri.magaza(cs.get("magaza"))
+        ad = urunler.urun_adi(k)
+        cults.creation_adini_guncelle(m.get("cults_kullanici"), m.get("cults_anahtar"), cs["url"], ad)
+        return jsonify({"ad": ad})
+    except Exception as e:
         return hata(e)
 
 

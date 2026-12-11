@@ -138,3 +138,18 @@ def creation_olustur(kullanici, anahtar, ad, aciklama, gorsel_linkleri, dosya_li
     if not url:
         raise CultsHata("Cults3D ürünü oluşturmadı (yanıtta link yok).")
     return url
+
+
+def creation_adini_guncelle(kullanici, anahtar, url, ad):
+    """Cults'taki urunun adini degistirir. url: createCreation'in dondurdugu link."""
+    slug = url.rstrip("/").split("/")[-1]
+    d = sorgu(kullanici, anahtar, "{ creation(slug: %s) { id } }" % _gql(slug))
+    cid = (d.get("creation") or {}).get("id")
+    if not cid:
+        raise CultsHata("Cults3D'de ürün bulunamadı: " + slug)
+    d = sorgu(kullanici, anahtar,
+              "mutation { updateCreation(id: %s, locale: EN, name: %s) { errors } }" % (_gql(cid), _gql(ad[:250])))
+    s = d.get("updateCreation") or {}
+    if s.get("errors"):
+        raise CultsHata("Cults3D: " + "; ".join(map(str, s["errors"]))[:500])
+    return cid

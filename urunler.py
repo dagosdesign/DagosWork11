@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 GORSEL_UZANTI = {".jpg", ".jpeg", ".png", ".gif"}
+ETIKET_SURUM = 2   # etiket kodu degisince artir: eski onbellek dosyalari kullanilmaz
 MODEL_UZANTI = {".stl", ".3mf", ".zip", ".obj", ".step", ".stp"}
 CULTS_DOSYASI = "cults_sonuc.json"
 URUN_DOSYASI = "etsy_urun.json"
@@ -54,7 +55,7 @@ def etiketli_gorsel(kaynak, stil):
     no = gorsel_numarasi(kaynak)
     if not stil or stil not in etiket.ETIKETLER or no is None or not etiket.kareye_yakin(kaynak):
         return None
-    hedef = kaynak.parent / f"_etiket_{stil}_{no}_{kaynak.stem}.jpg"
+    hedef = kaynak.parent / f"_etiket{ETIKET_SURUM}_{stil}_{no}_{kaynak.stem}.jpg"
     if not hedef.exists() or hedef.stat().st_mtime < kaynak.stat().st_mtime:
         etiket.etiketle(str(kaynak), stil, str(hedef), no - 1)
     return hedef
