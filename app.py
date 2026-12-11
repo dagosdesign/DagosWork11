@@ -94,14 +94,20 @@ def saglik():
 
 # ---------------------------------------------------------------- sayfa
 
+def _tazele(r):
+    """Tarayici her acilista sunucuya sorsun: guncelleme sonrasi eski sayfa gorunmesin."""
+    r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
 @app.get("/")
 def ana():
-    return send_from_directory(KOK / "web", "index.html")
+    return _tazele(send_from_directory(KOK / "web", "index.html"))
 
 
 @app.get("/web/<path:ad>")
 def statik(ad):
-    return send_from_directory(KOK / "web", ad)
+    return _tazele(send_from_directory(KOK / "web", ad))
 
 
 # ---------------------------------------------------------------- ayarlar & magazalar
