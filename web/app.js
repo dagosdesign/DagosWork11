@@ -78,6 +78,7 @@ async function durumYukle() {
     (durumBilgi.openai_var ? `<div class="satir"><span class="nokta ok"></span>OpenAI</div>` : "");
 
   $("#callbackAdres").textContent = durumBilgi.callback || "";
+  $("#windsorDurum").textContent = durumBilgi.windsor_var ? `· kayıtlı (${durumBilgi.windsor_anahtar})` : "· girilmemiş (otomatik paylaşım kapalı)";
   $("#openaiDurum").textContent = durumBilgi.openai_var ? `· kayıtlı (${durumBilgi.openai_anahtar})` : "· girilmemiş";
   $("#ayarForm").openai_model.value = durumBilgi.openai_model || "gpt-4o";
   magazalariCiz();
@@ -183,11 +184,23 @@ $("#cultsTestBtn").onclick = async e => {
 };
 
 /* ------------------------------------------------ ayarlar */
+$("#windsorTestBtn").onclick = async e => {
+  const b = e.target; b.disabled = true; b.textContent = "Bağlanıyor…";
+  try {
+    const f = $("#ayarForm");
+    if (f.windsor_api_key.value) { await api("/api/ayarlar", {windsor_api_key: f.windsor_api_key.value}); f.windsor_api_key.value = ""; durumYukle(); }
+    const r = await api("/api/windsor/test", {});
+    const ig = (r.hesaplar.instagram || []).join(", ") || "yok", pin = (r.hesaplar.pinterest_organic || []).join(", ") || "yok";
+    bildir(`Windsor bağlantısı tamam · Instagram: ${ig} · Pinterest: ${pin}`);
+  } catch (err) { bildir(err.message, true); }
+  b.disabled = false; b.textContent = "Bağlantıyı test et";
+};
 $("#ayarForm").onsubmit = async e => {
   e.preventDefault();
   try {
-    await api("/api/ayarlar", {openai_api_key: e.target.openai_api_key.value, openai_model: e.target.openai_model.value});
-    e.target.openai_api_key.value = "";
+    await api("/api/ayarlar", {openai_api_key: e.target.openai_api_key.value, openai_model: e.target.openai_model.value,
+                               windsor_api_key: e.target.windsor_api_key.value});
+    e.target.openai_api_key.value = ""; e.target.windsor_api_key.value = "";
     bildir("Ayarlar kaydedildi."); durumYukle();
   } catch (err) { bildir(err.message, true); }
 };
@@ -502,7 +515,7 @@ $("#yukleBtn").onclick = async () => {
     : `Cults3D'de ${m.cults_kullanici} hesabında ${m.cults_gorunurluk === "SECRET" ? "gizli" : "kapalı (taslak gibi)"} olarak oluşturulacak.`);
   const ig = hedefler.filter(h => ["gonderi", "hikaye", "pinterest"].includes(h)).map(h => HEDEF_ADI[h]);
   if (hedefler.includes("tiktok")) satir.push("TikTok videosu hazırlanacak (Sosyal Medya sayfasından indirip paylaşırsın).");
-  if (ig.length) satir.push(`${ig.join(", ")} paylaşım sırasına eklenecek; bu seçim onayın sayılır, Claude'a “sırayı paylaş” yazman yeterli.`);
+  if (ig.length) satir.push(durumBilgi.windsor_var ? `${ig.join(", ")} hemen paylaşılacak.` : `${ig.join(", ")} paylaşım sırasına eklenecek (otomatik paylaşım için Ayarlar'a Windsor anahtarı gir).`);
   if (!await onayla(`${idler.length} ürün: ${satir.join(" ")}`, "Gönder")) return;
   try {
     const {is_id} = await api("/api/yukle", {magaza, idler, hedefler});
@@ -512,7 +525,7 @@ $("#yukleBtn").onclick = async () => {
 
 function isIzle(id, toplam, hedefler = ["etsy"]) {
   $("#isPanel").classList.remove("gizli");
-  $("#isBaslik").textContent = hedefler.includes("etsy") ? "Etsy'ye yükleniyor" : hedefler.includes("cults") ? "Cults3D'ye yükleniyor" : "Hazırlanıyor";
+  $("#isBaslik").textContent = hedefler.includes("etsy") ? "Etsy'ye yükleniyor" : hedefler.includes("cults") ? "Cults3D'ye yükleniyor" : hedefler.includes("sosyal") ? "Paylaşılıyor" : "Hazırlanıyor";
   $("#yukleBtn").disabled = true;
   const t = setInterval(async () => {
     let j;
@@ -530,9 +543,10 @@ function isIzle(id, toplam, hedefler = ["etsy"]) {
       clearInterval(t);
       $("#isBaslik").textContent = j.ozet.hata ? "Bitti, hatalar var" : "Tamamlandı";
       const igVar = (j.ozet.instagram || []).length;
-      bildir(`${j.ozet.tamam} ürün ${hedefler.includes("etsy") ? "draft olarak açıldı" : hedefler.includes("cults") ? "Cults3D'de oluşturuldu" : "hazırlandı"}${igVar ? ", paylaşım sırasına eklendi. Claude'a “sırayı paylaş” yazman yeterli" : ""}${j.ozet.hata ? ` · ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
+      bildir(`${j.ozet.tamam} ürün ${hedefler.includes("etsy") ? "draft olarak açıldı" : hedefler.includes("cults") ? "Cults3D'de oluşturuldu" : hedefler.includes("sosyal") ? "paylaşıldı" : "hazırlandı"}${igVar ? ", paylaşıldı/sıraya eklendi" : ""}${j.ozet.hata ? ` · ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
       const hatali = Object.entries(j.urunler).filter(([, u]) => u.durum === "hata");
       await urunleriYukle();
+      if (hedefler.includes("sosyal")) { try { await igYukle(); } catch {} }
       for (const [uid, u] of hatali) {
         const el = document.querySelector(`.urun[data-id="${uid}"] [data-durum]`);
         if (el) { el.textContent = "Hata: " + u.mesaj; el.style.color = "var(--kirmizi)"; }
@@ -638,9 +652,10 @@ function igCiz() {
   const sh = igGonderiler.filter(g => g.hikaye.hazir && !g.hikaye.paylasildi).length;
   const sp = igGonderiler.filter(g => g.pinterest.hazir && !g.pinterest.paylasildi).length;
   $("#igKuyruk").innerHTML = sg + sh + sp
-    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye, ${sp} pin var.</b> Paylaşmak için sohbette Claude'a <q>sırayı paylaş</q> yaz; sıraya eklemen onay sayılır.`
-    : `Paylaşmak istediğin gönderi ya da hikâyeyi <b>Paylaşım sırasına ekle</b>. Sonra sohbette Claude'a <q>sırayı paylaş</q> yaz.`;
+    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye, ${sp} pin var.</b> ${durumBilgi.windsor_var ? "“Sırayı şimdi paylaş”a bas." : "Otomatik paylaşım için Ayarlar'a Windsor API anahtarını gir."}`
+    : `Ürün Yükle'de Instagram, hikâye ya da Pinterest seçip Gönder'e bastığında hemen paylaşılır. Buradan da tek tek sıraya ekleyip “Sırayı şimdi paylaş” diyebilirsin.`;
   $("#igKuyruk").classList.toggle("dolu", !!(sg + sh + sp));
+  $("#siraPaylasBtn").classList.toggle("gizli", !(sg + sh + sp) || !durumBilgi.windsor_var);
   const bosMetin = !igGonderiler.length ? "Bu mağazada Etsy'ye yüklenmiş ürün yok. Önce Ürün Yükle sayfasından draft aç."
     : igFiltre === "sirada" ? "Paylaşım sırasında bir şey yok." : igFiltre === "paylasildi" ? "Henüz paylaşılan gönderi yok." : "Paylaşılmayı bekleyen gönderi yok.";
   $("#igListe").innerHTML = liste.length ? liste.map(igKart).join("") : `<div class="bos"><div class="bos-isaret">◇</div><p>${bosMetin}</p></div>`;
@@ -650,6 +665,13 @@ function igGuncelle(r, id) {
   if (i >= 0) igGonderiler[i] = {...igGonderiler[i], ...r};
   igCiz();
 }
+$("#siraPaylasBtn").onclick = async () => {
+  if (!await onayla("Paylaşım sırasındaki tüm Instagram gönderi/hikâyeleri ve Pinterest pinleri şimdi paylaşılacak.", "Paylaş")) return;
+  try {
+    const r = await api("/api/sira-paylas", {});
+    isIzle(r.is_id, r.adet, ["sosyal"]);
+  } catch (err) { bildir(err.message, true); }
+};
 $("#igListe").addEventListener("input", e => {
   if (!e.target.classList.contains("ig-metin")) return;
   const t = e.target.value, h = (t.match(/#\w+/g) || []).length, s = e.target.closest(".urun").querySelector("[data-igs]");

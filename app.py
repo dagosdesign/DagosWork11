@@ -18,6 +18,7 @@ from flask import (Flask, jsonify, redirect, request, send_file, send_from_direc
 import etsy_api
 import instagram
 import cults
+import windsor
 from urllib.parse import quote
 import urunler
 import veri
@@ -137,7 +138,8 @@ def durum():
             "pinterest": m.get("pinterest") or "",
             "cults_bagli": bool(m.get("cults_kullanici") and m.get("cults_anahtar") and m.get("cults_kategori")),
         })
-    return jsonify({"openai_var": bool(v.get("openai_api_key")),
+    return jsonify({"windsor_var": bool(v.get("windsor_api_key")), "windsor_anahtar": maskele(v.get("windsor_api_key", "")),
+                    "openai_var": bool(v.get("openai_api_key")),
                     "openai_anahtar": maskele(v.get("openai_api_key", "")),
                     "openai_model": v.get("openai_model", "gpt-4o"), "magazalar": magazalar,
                     "callback": etsy_api.REDIRECT_URI})
@@ -151,8 +153,19 @@ def ayarlar_kaydet():
         v["openai_api_key"] = d["openai_api_key"].strip()
     if d.get("openai_model"):
         v["openai_model"] = d["openai_model"].strip()
+    if d.get("windsor_api_key"):
+        v["windsor_api_key"] = d["windsor_api_key"].strip()
     veri.yaz(v)
     return jsonify({"ok": True})
+
+
+@app.post("/api/windsor/test")
+def windsor_test():
+    try:
+        b = windsor.baglantilar()
+        return jsonify({"hesaplar": {k: [h.get("name") or h.get("id") for h in v] for k, v in b.items()}})
+    except Exception as e:
+        return hata(e)
 
 
 @app.post("/api/magaza")
@@ -720,6 +733,39 @@ def _etsy_durumu(ad, lid):
         return None
 
 
+@app.post("/api/sira-paylas")
+def sira_paylas():
+    """Sosyal Medya sayfasindaki 'Sirayi simdi paylas': siradaki her seyi Windsor ile paylasir (arka planda)."""
+    if not windsor.anahtar():
+        return hata("Windsor API anahtarı girilmemiş (Ayarlar sayfası).")
+    isler = []
+    for u in tum_urunler():
+        k = veri.URUN_KOK / u["id"]
+        kayit = urunler.json_oku(k / instagram.DOSYA) or {}
+        ad = kayit.get("magaza") or u.get("magaza")
+        if not ad or ad not in veri.oku()["magazalar"]:
+            continue
+        turler = [t for t in OTOMATIK if (kayit.get(t) or {}).get("hazir") and not (kayit.get(t) or {}).get("paylasildi")]
+        if turler:
+            isler.append((u["id"], ad, turler))
+    if not isler:
+        return hata("Paylaşım sırasında bir şey yok.")
+    is_id = uuid.uuid4().hex[:10]
+    _isler[is_id] = {"durum": "calisiyor", "log": [], "urunler": {i: {"durum": "bekliyor"} for i, _, _ in isler}}
+
+    def calis():
+        j = _isler[is_id]; ok = err = 0
+        for uid, ad, turler in isler:
+            k = veri.URUN_KOK / uid
+            isim = urunler.urun_adi(k)
+            h = otomatik_paylas(k, ad, turler, lambda msg: j["log"].append(f"{isim}: {msg}"))
+            j["urunler"][uid]["durum"] = "hata" if h else "tamam"
+            err += bool(h); ok += not h
+        j["durum"] = "bitti"; j["ozet"] = {"tamam": ok, "hata": err, "instagram": []}
+    threading.Thread(target=calis, daemon=True).start()
+    return jsonify({"is_id": is_id, "adet": len(isler)})
+
+
 @app.get("/api/instagram/kuyruk")
 def instagram_kuyruk():
     """Tum magazalarda 'paylasima hazir' isaretlenmis ama henuz paylasilmamis gonderi/hikayeler."""
@@ -779,6 +825,67 @@ def yukle():
                      "log": [], "ozet": None}
     threading.Thread(target=_yukleme_isi, args=(is_id, ad, idler, hedefler), daemon=True).start()
     return jsonify({"is_id": is_id})
+
+
+OTOMATIK = ("gonderi", "hikaye", "pinterest")
+_pano_onbellek = {}
+
+
+def otomatik_paylas(k, ad, turler, log):
+    """Siradaki Instagram gonderi/hikaye ve Pinterest pinini Windsor ile hemen paylasir. Hata listesi doner."""
+    turler = [t for t in turler if t in OTOMATIK]
+    if not turler or not windsor.anahtar():
+        return []
+    m = veri.magaza(ad)
+    g = instagram.gonderi(k, m)
+    urun = {**(urunler.json_oku(k / urunler.URUN_DOSYASI) or {}), "_ad": urunler.urun_adi(k)}
+    hatalar = []
+    try:
+        bag = windsor.baglantilar()
+    except Exception as e:
+        return [f"Windsor: {e}"]
+    for tur in turler:
+        if (g.get(tur) or {}).get("paylasildi"):
+            continue
+        try:
+            if tur in ("gonderi", "hikaye"):
+                hesap = windsor.hesap_bul(bag, "instagram", m.get("instagram"))
+                if not hesap:
+                    raise RuntimeError("Windsor'da bu mağazanın Instagram hesabı bağlı değil.")
+                if tur == "gonderi":
+                    sonuc = windsor.eylem("instagram", "create_image_post", hesap, {
+                        "image_url": genel_link(k.name, ad, "gonderi"), "caption": g["metin"],
+                        "alt_text": instagram._kisa_baslik(urun.get("baslik")) or urun["_ad"]})
+                else:
+                    sonuc = windsor.eylem("instagram", "create_story", hesap, {"image_url": genel_link(k.name, ad, "hikaye")})
+            else:
+                hesap = windsor.hesap_bul(bag, "pinterest_organic", m.get("pinterest"))
+                if not hesap:
+                    raise RuntimeError("Windsor'da bu mağazanın Pinterest hesabı bağlı değil.")
+                if hesap not in _pano_onbellek or time.time() - _pano_onbellek[hesap][0] > 86400:
+                    _pano_onbellek[hesap] = (time.time(), windsor.panolar(hesap))
+                pano = windsor.pano_sec(_pano_onbellek[hesap][1],
+                                        " ".join([urun["_ad"], urun.get("baslik") or "", *(urun.get("etiketler") or [])]))
+                if not pano:
+                    raise RuntimeError("Pinterest'te pano bulunamadı.")
+                baslik, aciklama = instagram.pin_metni(urun, m)
+                sonuc_e = urunler.json_oku(k / urunler.SONUC_DOSYASI) or {}
+                lid = sonuc_e.get("listing_id")
+                link = (f"https://www.etsy.com/listing/{lid}" if lid and _etsy_durumu(ad, lid) == "active"
+                        else (f"https://www.etsy.com/shop/{m['shop_adi']}" if m.get("shop_adi") else None))
+                prm = {"board_id": str(pano["board_id"]), "image_url": genel_link(k.name, ad, "pinterest"),
+                       "title": baslik, "description": aciklama, "alt_text": baslik}
+                if link:
+                    prm["link"] = link
+                sonuc = windsor.eylem("pinterest_organic", "create_pin", hesap, prm)
+                log(f"Pinterest panosu: {pano['board_name']}")
+            instagram.durum_degistir(k, tur, paylasildi=True, media_id=windsor.medya_id(sonuc), magaza=ad)
+            log(f"{IG_AD[tur]} paylaşıldı")
+        except Exception as e:
+            traceback.print_exc()
+            hatalar.append(f"{IG_AD[tur]}: {e}")
+            log(f"{IG_AD[tur]} paylaşılamadı: {e} (sırada kaldı)")
+    return hatalar
 
 
 HEDEFLER = ("etsy", "cults", "gonderi", "hikaye", "pinterest", "tiktok")
@@ -843,6 +950,7 @@ def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):
                     traceback.print_exc(); hatalar.append(f"TikTok videosu: {e}"); continue
             instagram.durum_degistir(k, tur, hazir=True, magaza=ad)
             log(f"{IG_AD[tur]} paylaşım sırasına eklendi")
+        hatalar += otomatik_paylas(k, ad, ig_turleri, log)
         if hatalar:
             j["urunler"][uid].update(durum="hata", mesaj=" · ".join(hatalar)); err += 1
         else:

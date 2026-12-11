@@ -162,6 +162,7 @@
       </div>
     </div>
     <div id="igKuyruk" class="ig-kuyruk"></div>
+    <div class="ig-paylas-satir"><button id="siraPaylasBtn" class="kucuk gizli">Sırayı şimdi paylaş</button></div>
     <div id="igListe" class="urunler"></div>
   </section>
 
@@ -169,10 +170,17 @@
     <header class="baslik">
       <div>
         <h1>Ayarlar</h1>
-        <p>Başlık ve etiketleri yazmak için OpenAI kullanılır. Anahtar sunucunda saklanır, tarayıcıya geri gönderilmez.</p>
+        <p>Anahtarlar sunucunda saklanır, tarayıcıya geri gönderilmez.</p>
       </div>
     </header>
     <form id="ayarForm" class="kart form">
+      <h2>Windsor.ai · otomatik paylaşım</h2>
+      <p class="ince">Instagram gönderi/hikâye ve Pinterest pini, Ürün Yükle'de "Gönder"e bastığın anda Windsor üzerinden paylaşılır. API anahtarını <a href="https://onboard.windsor.ai/" target="_blank" rel="noopener">onboard.windsor.ai</a> hesabından al.</p>
+      <div class="izgara">
+        <label class="alan"><span>Windsor API anahtarı <em id="windsorDurum"></em></span><input name="windsor_api_key" type="password" autocomplete="off" placeholder="Değiştirmeyeceksen boş bırak"></label>
+        <div class="alan"><span>&nbsp;</span><button type="button" class="ikincil" id="windsorTestBtn">Bağlantıyı test et</button></div>
+      </div>
+      <h2>OpenAI (kullanılmıyor)</h2>
       <div class="izgara">
         <label class="alan"><span>OpenAI API anahtarı <em id="openaiDurum"></em></span><input name="openai_api_key" type="password" autocomplete="off" placeholder="sk-..."></label>
         <label class="alan"><span>Model</span><input name="openai_model" value="gpt-4o"></label>
