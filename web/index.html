@@ -32,48 +32,42 @@
     <header class="baslik">
       <div>
         <h1>Ürün Yükle</h1>
-        <p>Klasörleri bırak, başlığı kontrol et, Etsy'de draft olarak aç. Dosya yüklenmez, hiçbir ürün kendiliğinden yayınlanmaz.</p>
+        <p>Ürün klasörünü bırak, başlık ve etiketleri kontrol et, nereye gideceğini seç.</p>
       </div>
+      <label class="alan dar"><span>Mağaza</span><select id="magazaSec"></select></label>
     </header>
 
-    <div class="arac">
-      <label class="alan dar">
-        <span>Mağaza</span>
-        <select id="magazaSec"></select>
-      </label>
-      <div id="birak" class="birak">
-        <div class="birak-ic">
-          <b>Ürün klasörlerini buraya sürükle</b>
-          <span>Tek ürün klasörü ya da içinde birçok ürün olan ana klasör olabilir. Sadece görseller yüklenir.</span>
-        </div>
-        <button class="ikincil" id="klasorSecBtn" type="button">Klasör seç</button>
-        <input type="file" id="klasorInput" webkitdirectory directory multiple hidden>
-      </div>
+    <div id="urunler" class="urunler"></div>
+
+    <div id="birak" class="birak">
+      <div class="bos-isaret">◇</div>
+      <b id="birakBaslik">Ürün klasörünü buraya sürükle</b>
+      <span>Tek ürün klasörü ya da içinde birçok ürün olan ana klasör. Sadece görseller alınır.</span>
+      <button class="ikincil" id="klasorSecBtn" type="button">Klasör seç</button>
+      <input type="file" id="klasorInput" webkitdirectory directory multiple hidden>
     </div>
     <div id="aktarim" class="aktarim gizli"><div class="cubuk"><div id="aktarimCubuk"></div></div><span id="aktarimMetin"></span></div>
 
-    <div id="ozetBar" class="ozet gizli">
-      <div class="sol">
-        <label class="tik"><input type="checkbox" id="hepsiSec"> <span id="ozetMetin"></span></label>
-        <div class="sekmeler">
-          <button class="sekme aktif" data-filtre="bekleyen">Bekleyen</button>
-          <button class="sekme" data-filtre="yuklenen">Yüklenen</button>
-        </div>
+    <div id="hedefPanel" class="kart hedef-panel gizli">
+      <h2>Nereye gönderilsin?</h2>
+      <div class="hedefler">
+        <label class="hedef"><input type="checkbox" value="etsy"><span><b>Etsy</b><em>Draft olarak açılır, dosyayı sen eklersin</em></span></label>
+        <label class="hedef"><input type="checkbox" value="gonderi"><span><b>Instagram</b><em>Kare gönderi + açıklama, paylaşım sırasına girer</em></span></label>
+        <label class="hedef"><input type="checkbox" value="hikaye"><span><b>Instagram hikâye</b><em>Dikey hikâye görseli, paylaşım sırasına girer</em></span></label>
+        <label class="hedef yakinda"><input type="checkbox" value="cults" disabled><span><b>Cults3D</b><em>Yakında</em></span></label>
+        <label class="hedef yakinda"><input type="checkbox" value="pinterest" disabled><span><b>Pinterest</b><em>Yakında</em></span></label>
       </div>
-      <div class="sag">
-        <button class="ikincil" id="temizleBtn">Yüklenenleri temizle</button>
-        <button class="ikincil" id="eksikMetinBtn">Eksik metinleri üret</button>
-        <button id="yukleBtn">Seçilenleri yükle</button>
+      <div class="hedef-alt">
+        <span id="hedefNot"></span>
+        <button id="yukleBtn">Gönder</button>
       </div>
     </div>
 
-    <div id="bos" class="bos">
-      <div class="bos-isaret">◇</div>
-      <p>Henüz ürün yok. Ürün klasörlerini yukarıdaki alana sürükle.</p>
-      <p class="ince">Ürünler Etsy'de draft olarak açılır. Dijital dosyayı Etsy'de kendin eklersin.</p>
+    <div class="yuklenenler-bas">
+      <button class="metin-dugme" id="yuklenenAc"></button>
+      <button class="metin-dugme gizli" id="temizleBtn">Yüklenenleri siteden temizle</button>
     </div>
-
-    <div id="urunler" class="urunler"></div>
+    <div id="yuklenenler" class="urunler gizli"></div>
   </section>
 
   <!-- MAĞAZALAR -->

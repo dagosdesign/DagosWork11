@@ -147,8 +147,35 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 }
 
 /* web sürümü */
-.birak{flex:1;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:74px;padding:14px 18px;
-  border:1px dashed var(--cizgi2);border-radius:10px;background:#0b0a09;transition:.15s}
+.birak{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:64px 20px;margin-top:4px;
+  border:1px dashed var(--cizgi2);border-radius:14px;background:#0b0a09;transition:.15s;color:var(--soluk)}
+.birak b{font:400 20px var(--serif);color:var(--pirinc2)}
+.birak span{font-size:12.5px;color:var(--soluk);max-width:420px}
+.birak button{margin-top:10px}
+.birak.kucuk{flex-direction:row;padding:16px 20px;gap:14px;margin-top:16px}
+.birak.kucuk .bos-isaret,.birak.kucuk span{display:none}
+.birak.kucuk b{font-size:16px}
+.birak.kucuk button{margin:0 0 0 auto}
+.urunler + .birak{margin-top:16px}
+.urun.yalin{grid-template-columns:210px 1fr}
+@media (max-width:900px){.urun.yalin{grid-template-columns:1fr}.urun.yalin .medya,.urun.yalin .govde{grid-column:auto}}
+.urun.yalin .sec{display:none}
+.hedef-panel{margin-top:18px}
+.hedef-panel h2{margin:0 0 14px}
+.hedefler{display:grid;gap:8px}
+.hedef{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--cizgi);border-radius:10px;cursor:pointer;transition:.15s}
+.hedef:hover{border-color:var(--cizgi2)}
+.hedef:has(input:checked){border-color:rgba(207,174,110,.55);background:rgba(207,174,110,.06)}
+.hedef input{width:18px;height:18px;accent-color:var(--pirinc)}
+.hedef span{display:flex;flex-direction:column;gap:2px}
+.hedef b{font-weight:600;color:var(--fildisi);font-size:14.5px}
+.hedef em{font-style:normal;font-size:12.5px;color:var(--soluk)}
+.hedef.yakinda{opacity:.45;cursor:default}
+.hedef-alt{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:16px}
+#hedefNot{font-size:12.5px;color:var(--soluk)}
+.yuklenenler-bas{display:flex;justify-content:space-between;margin:30px 2px 10px}
+.metin-dugme{background:none;border:0;padding:4px 0;color:var(--soluk);font-size:13px;cursor:pointer}
+.metin-dugme:hover{color:var(--pirinc2);background:none}
 .birak.ustunde{border-color:var(--pirinc);background:rgba(207,174,110,.06)}
 .birak-ic{display:flex;flex-direction:column;gap:2px}
 .birak-ic b{font:400 17px var(--serif);color:var(--pirinc2)}

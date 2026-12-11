@@ -6,6 +6,7 @@
 Etiketler modelin olmadigi koselere yerlesir; modele degecekse o etiket konmaz.
 """
 import os
+import threading
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
@@ -177,4 +178,7 @@ def kareye_yakin(src, tolerans=0.1):
 
 
 def etiketle(src, stil, hedef, sira=0):
-    ETIKETLER[stil](kare(src), sira).save(hedef, "JPEG", quality=93)
+    hedef = str(hedef)
+    gecici = os.path.join(os.path.dirname(hedef), f"_tmp_{os.getpid()}_{threading.get_ident()}_{os.path.basename(hedef)}")
+    ETIKETLER[stil](kare(src), sira).save(gecici, "JPEG", quality=93)
+    os.replace(gecici, hedef)  # yarim dosya okunmasin

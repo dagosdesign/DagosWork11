@@ -121,6 +121,13 @@ def urun_bilgisi(k, magaza_ayari=None):
         "durum": sonuc.get("durum"), "listing_id": sonuc.get("listing_id"), "magaza": sonuc.get("magaza"),
         "duzenle": sonuc.get("duzenle"),
     }
+    ig = json_oku(k / "instagram.json") or {}
+    bilgi["instagram"] = {t: {"hazir": (ig.get(t) or {}).get("hazir"), "paylasildi": (ig.get(t) or {}).get("paylasildi")}
+                          for t in ("gonderi", "hikaye")}
+    if ig.get("paylasildi") and not bilgi["instagram"]["gonderi"]["paylasildi"]:
+        bilgi["instagram"]["gonderi"]["paylasildi"] = ig["paylasildi"]
+    bilgi["ig_magaza"] = ig.get("magaza")
+    bilgi["islendi"] = sonuc.get("durum") == "tamam" or any(v["hazir"] or v["paylasildi"] for v in bilgi["instagram"].values())
     sorun = []
     if not sonuc.get("durum") and (not bilgi["baslik"] or len(bilgi["etiketler"]) < 5):
         sorun.append("Başlık ve en az 5 etiket bekleniyor")

@@ -233,7 +233,7 @@ def tum_urunler():
         return []
     ks = [k for k in veri.URUN_KOK.iterdir() if k.is_dir()]
     bilgi = [urunler.urun_bilgisi(k) for k in ks]
-    return sorted(bilgi, key=lambda u: (u["durum"] == "tamam", u.get("eklenme") or "", u["ad"].lower()))
+    return sorted(bilgi, key=lambda u: (u["islendi"], u.get("eklenme") or "", u["ad"].lower()))
 
 
 @app.get("/api/urunler")
@@ -394,7 +394,8 @@ def instagram_listesi():
         return hata("Mağaza seç.")
     sonuc = []
     for u in tum_urunler():
-        if u["durum"] != "tamam" or (u.get("magaza") and u["magaza"] != ad):
+        sahip = u.get("magaza") or u.get("ig_magaza")
+        if not (u["durum"] == "tamam" or u.get("ig_magaza")) or (sahip and sahip != ad):
             continue
         k = veri.URUN_KOK / u["id"]
         sonuc.append({**u, **instagram.gonderi(k, m)})
@@ -493,7 +494,7 @@ def instagram_kuyruk():
     magazalar = veri.oku()["magazalar"]
     sonuc = []
     for u in tum_urunler():
-        if u["durum"] != "tamam":
+        if u["durum"] != "tamam" and not u.get("ig_magaza"):
             continue
         k = veri.URUN_KOK / u["id"]
         kayit = urunler.json_oku(k / instagram.DOSYA) or {}
@@ -517,22 +518,45 @@ def instagram_kuyruk():
 def yukle():
     d = request.get_json()
     ad, idler = d.get("magaza"), d.get("idler") or []
+    hedefler = [h for h in (d.get("hedefler") or ["etsy"]) if h in HEDEFLER]
     if not ad:
         return hata("Mağaza seç.")
     if not idler:
-        return hata("Yüklenecek ürün seç.")
+        return hata("Gönderilecek ürün yok.")
+    if not hedefler:
+        return hata("Nereye gönderileceğini seç.")
     if any(i["durum"] == "calisiyor" for i in _isler.values()):
         return hata("Şu anda devam eden bir yükleme var.")
     is_id = uuid.uuid4().hex[:8]
     _isler[is_id] = {"durum": "calisiyor", "magaza": ad,
                      "urunler": {i: {"durum": "bekliyor", "mesaj": ""} for i in idler},
                      "log": [], "ozet": None}
-    threading.Thread(target=_yukleme_isi, args=(is_id, ad, idler), daemon=True).start()
+    threading.Thread(target=_yukleme_isi, args=(is_id, ad, idler, hedefler), daemon=True).start()
     return jsonify({"is_id": is_id})
 
 
-def _yukleme_isi(is_id, ad, idler):
+HEDEFLER = ("etsy", "gonderi", "hikaye")
+IG_AD = {"gonderi": "Instagram gönderisi", "hikaye": "Instagram hikâyesi"}
+
+
+def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):
     j = _isler[is_id]
+    ig_turleri = [h for h in hedefler if h in instagram.TURLER]
+    if "etsy" not in hedefler:
+        ok = err = 0
+        for uid in idler:
+            try:
+                k = urun_klasoru(uid)
+                for tur in ig_turleri:
+                    instagram.durum_degistir(k, tur, hazir=True, magaza=ad)
+                isim = urunler.urun_adi(k)
+                mesaj = ", ".join(IG_AD[t] for t in ig_turleri) + " paylaşım sırasına eklendi"
+                j["urunler"][uid].update(durum="tamam", mesaj=mesaj); j["log"].append(f"{isim}: {mesaj}"); ok += 1
+            except Exception as e:
+                j["urunler"][uid].update(durum="hata", mesaj=str(e)); err += 1
+        j["durum"] = "bitti"
+        j["ozet"] = {"tamam": ok, "hata": err, "instagram": ig_turleri}
+        return
 
     try:
         istemci = etsy_api.EtsyMagaza(ad)
@@ -564,6 +588,9 @@ def _yukleme_isi(is_id, ad, idler):
         j["urunler"][uid]["durum"] = "yukleniyor"
         try:
             s = urunler.urun_yukle(k, istemci, aciklama, taxonomy_id, veri.oku(), log)
+            for tur in ig_turleri:
+                instagram.durum_degistir(k, tur, hazir=True, magaza=ad)
+                log(f"{IG_AD[tur]} paylaşım sırasına eklendi")
             j["urunler"][uid].update(durum="tamam", duzenle=s.get("duzenle"))
             ok += 1
         except Exception as e:
@@ -572,7 +599,7 @@ def _yukleme_isi(is_id, ad, idler):
             j["log"].append(f"{isim}: HATA {e}")
             err += 1
     j["durum"] = "bitti"
-    j["ozet"] = {"tamam": ok, "hata": err}
+    j["ozet"] = {"tamam": ok, "hata": err, "instagram": ig_turleri}
 
 
 @app.get("/api/is/<is_id>")

@@ -1,5 +1,7 @@
 """Instagram gonderi hazirligi: urun basina 1080x1080 gorsel, aciklama ve hashtag'ler."""
+import os
 import re
+import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -99,6 +101,13 @@ def kaydet(k, metin=None, paylasildi=None):
     return kayit
 
 
+def _kaydet(im, hedef):
+    """Yarim dosya okunmasin diye once gecici dosyaya yazip sonra yerine koyar."""
+    gecici = hedef.with_name(f"_tmp_{os.getpid()}_{threading.get_ident()}.jpg")
+    im.save(gecici, "JPEG", quality=92)
+    os.replace(gecici, hedef)
+
+
 def gorsel(k, magaza):
     """Instagram icin 1080x1080 JPEG: varsa magaza etiketli ana gorsel, yoksa ilk gorsel."""
     k = Path(k)
@@ -111,7 +120,7 @@ def gorsel(k, magaza):
         im = Image.open(kaynak).convert("RGB")
         w, h = im.size; s = min(w, h)
         im = im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s)).resize((1080, 1080), Image.LANCZOS)
-        im.save(hedef, "JPEG", quality=92)
+        _kaydet(im, hedef)
     return hedef
 
 
@@ -187,5 +196,5 @@ def hikaye_gorsel(k, magaza):
     ciz.rounded_rectangle(((W - hw) // 2, hy, (W + hw) // 2, hy + 74), 37, fill=vurgu)
     ciz.text((W // 2, hy + 37), hap, font=f_hap, fill=vurgu_yazi, anchor="mm")
 
-    arka.save(hedef, "JPEG", quality=92)
+    _kaydet(arka, hedef)
     return hedef

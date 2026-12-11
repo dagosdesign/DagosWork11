@@ -2,7 +2,6 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const durumBilgi = {magazalar: []};
 let urunler = [];
-const secili = new Set();
 
 async function api(yol, govde, yontem) {
   const r = await fetch(yol, {
@@ -168,14 +167,12 @@ $("#ayarForm").onsubmit = async e => {
 };
 
 /* ------------------------------------------------ ürünler */
-let filtre = "bekleyen";
 $("#magazaSec").onchange = e => { localStorage.setItem("magaza", e.target.value); urunleriCiz(); };
 const seciliEtiket = () => (durumBilgi.magazalar.find(m => m.ad === $("#magazaSec").value) || {}).etiket || "";
 
 async function urunleriYukle() {
   const r = await api("/api/urunler");
   urunler = r.urunler;
-  for (const id of [...secili]) if (!urunler.some(u => u.id === id && u.durum !== "tamam")) secili.delete(id);
   urunleriCiz();
 }
 
@@ -221,14 +218,12 @@ async function gruplariGonder(gruplar) {
       const r = await fetch("/api/urun-ekle", {method: "POST", body: fd});
       const v = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(v.hata || `Hata ${r.status}`);
-      if (v.durum !== "tamam") secili.add(v.id);
       tamam++;
     } catch (err) { bildir(`${g.ad}: ${err.message}`, true); }
   }
   $("#aktarimCubuk").style.width = "100%";
   $("#aktarimMetin").textContent = `${tamam} ürün siteye eklendi.`;
   setTimeout(() => $("#aktarim").classList.add("gizli"), 2500);
-  filtre = "bekleyen"; sekmeGuncelle();
   await urunleriYukle();
 }
 const birak = $("#birak");
@@ -248,11 +243,9 @@ $("#klasorInput").onchange = e => {
 };
 
 /* --- liste --- */
-function sekmeGuncelle() {
-  document.querySelectorAll(".sekme").forEach(b => b.classList.toggle("aktif", b.dataset.filtre === filtre));
-}
-document.querySelectorAll(".sekme").forEach(b => b.onclick = () => { filtre = b.dataset.filtre; sekmeGuncelle(); urunleriCiz(); });
-const gorunen = () => urunler.filter(u => filtre === "yuklenen" ? u.durum === "tamam" : u.durum !== "tamam");
+let yuklenenAcik = false;
+const bekleyenler = () => urunler.filter(u => !u.islendi);
+const islenenler = () => urunler.filter(u => u.islendi);
 function urunGorselNotu(u) {
   const m = durumBilgi.magazalar.find(x => x.ad === $("#magazaSec").value) || {};
   const sinir = m.kapanis ? 9 : 10;
@@ -268,6 +261,11 @@ function urunKarti(u) {
   const rozet = [];
   if (u.durum === "tamam") rozet.push(`<span class="rozet ok">Etsy'de draft</span>`);
   else if (u.durum === "yukleniyor") rozet.push(`<span class="rozet isle">Yarıda kaldı</span>`);
+  for (const [t, ad] of [["gonderi", "Instagram"], ["hikaye", "Hikâye"]]) {
+    const d = (u.instagram || {})[t] || {};
+    if (d.paylasildi) rozet.push(`<span class="rozet ok">${ad} paylaşıldı</span>`);
+    else if (d.hazir) rozet.push(`<span class="rozet isle">${ad} sırada</span>`);
+  }
   rozet.push(`<span class="rozet ${u.gorsel_sayisi ? "ok" : "kotu"}">${u.gorsel_sayisi} görsel${u.gorsel_sayisi > 10 ? " (ilk 10)" : ""}</span>`);
   rozet.push(u.baslik && u.etiketler.length >= 5 ? `<span class="rozet ok">Başlık + etiket hazır</span>` : `<span class="rozet kotu">Başlık/etiket bekleniyor</span>`);
   const ana = u.gorseller[0];
@@ -275,8 +273,8 @@ function urunKarti(u) {
   const stil = seciliEtiket();
   const anaSrc = ana ? (stil && !kilitli ? `/api/etiket-onizleme/${u.id}/${stil}?v=${encodeURIComponent(ana)}` : gorselUrl(u, ana)) : "";
   return `
-  <article class="urun ${secili.has(u.id) ? "secili" : ""} ${kilitli ? "tamam" : ""}" data-id="${u.id}">
-    <label class="sec tik">${kilitli ? "" : `<input type="checkbox" class="secim" ${secili.has(u.id) ? "checked" : ""}>`}</label>
+  <article class="urun yalin ${kilitli ? "tamam" : ""}" data-id="${u.id}">
+    <label class="sec"></label>
     <div class="medya">
       ${ana ? `<img class="gorsel-ana" loading="lazy" src="${anaSrc}">` : `<div class="gorsel-ana"></div>`}
       ${stil && !kilitli && ana ? `<div class="etiket-not">${u.numarali ? `${u.numarali} numaralı görsel etiketli gider` : "Numaralı görsel yok, etiket basılmaz"}</div>` : ""}
@@ -292,7 +290,7 @@ function urunKarti(u) {
         <textarea rows="2" class="f-baslik" placeholder="Etsy başlığı (en fazla 140 karakter)">${esc(u.baslik)}</textarea></label>
       <div class="satir2">
         <label class="alan"><span>Etiketler (virgülle) <em class="sayac ${tn > 13 ? "asim" : ""}" data-s="etiket">${tn} / 13</em></span>
-          <textarea rows="3" class="f-etiket" placeholder="İsteğe bağlı, virgülle ayır (en fazla 13)">${esc(u.etiketler.join(", "))}</textarea></label>
+          <textarea rows="3" class="f-etiket" placeholder="13 etiket, virgülle ayır">${esc(u.etiketler.join(", "))}</textarea></label>
         <label class="alan"><span>Fiyat $</span><input class="f-fiyat" type="number" step="0.01" value="${u.fiyat}" ${kilitli ? "readonly" : ""}></label>
         <label class="alan"><span>Adet</span><input class="f-adet" type="number" value="${u.adet}" ${kilitli ? "readonly" : ""}></label>
       </div>
@@ -312,36 +310,40 @@ function urunKarti(u) {
 }
 
 function urunleriCiz() {
-  const liste = gorunen();
-  $("#bos").classList.toggle("gizli", urunler.length > 0);
-  $("#ozetBar").classList.toggle("gizli", urunler.length === 0);
-  $("#urunler").innerHTML = liste.length ? liste.map(urunKarti).join("")
-    : (urunler.length ? `<div class="bos"><p>${filtre === "yuklenen" ? "Henüz yüklenmiş ürün yok." : "Bekleyen ürün yok."}</p></div>` : "");
-  ozetGuncelle();
+  const bek = bekleyenler(), isl = islenenler();
+  $("#urunler").innerHTML = bek.map(urunKarti).join("");
+  $("#birak").classList.toggle("kucuk", bek.length > 0);
+  $("#birakBaslik").textContent = bek.length ? "Başka ürün klasörü ekle" : "Ürün klasörünü buraya sürükle";
+  $("#hedefPanel").classList.toggle("gizli", !bek.length);
+  $("#yuklenenAc").textContent = isl.length ? `${yuklenenAcik ? "▾" : "▸"} Yüklenmiş ürünler (${isl.length})` : "";
+  $("#temizleBtn").classList.toggle("gizli", !yuklenenAcik || !isl.some(u => u.durum === "tamam"));
+  $("#yuklenenler").classList.toggle("gizli", !yuklenenAcik);
+  $("#yuklenenler").innerHTML = yuklenenAcik ? isl.map(urunKarti).join("") : "";
+  hedefGuncelle();
 }
-function ozetGuncelle() {
-  const bekleyen = urunler.filter(u => u.durum !== "tamam").length, yuklu = urunler.length - bekleyen;
-  $("#ozetMetin").innerHTML = `<b>${bekleyen}</b> bekleyen · <b>${secili.size}</b> seçili · ${yuklu} yüklenmiş`;
-  const g = gorunen().filter(u => u.durum !== "tamam");
-  $("#hepsiSec").checked = g.length > 0 && g.every(u => secili.has(u.id));
-  $("#hepsiSec").disabled = !g.length;
-  $("#yukleBtn").textContent = secili.size ? `Seçilenleri yükle (${secili.size})` : "Seçilenleri yükle";
-  $("#yukleBtn").disabled = !secili.size;
-  $("#temizleBtn").classList.toggle("gizli", !yuklu);
-  $("#eksikMetinBtn").classList.toggle("gizli", !durumBilgi.openai_var);
+const HEDEF_ADI = {etsy: "Etsy", gonderi: "Instagram", hikaye: "Instagram hikâye"};
+const seciliHedefler = () => [...document.querySelectorAll("#hedefPanel .hedef input:checked")].map(i => i.value);
+function hedefGuncelle() {
+  const h = seciliHedefler(), n = bekleyenler().length;
+  $("#yukleBtn").disabled = !h.length || !n;
+  $("#yukleBtn").textContent = n ? `Gönder (${n} ürün)` : "Gönder";
+  $("#hedefNot").textContent = h.length ? h.map(x => HEDEF_ADI[x]).join(" · ") : "En az bir yer seç.";
 }
+(() => {
+  let kayitli; try { kayitli = JSON.parse(localStorage.getItem("hedefler") || '["etsy"]'); } catch { kayitli = ["etsy"]; }
+  document.querySelectorAll("#hedefPanel .hedef input").forEach(i => {
+    if (!i.disabled) i.checked = kayitli.includes(i.value);
+    i.onchange = () => { localStorage.setItem("hedefler", JSON.stringify(seciliHedefler())); hedefGuncelle(); };
+  });
+})();
+$("#yuklenenAc").onclick = () => { yuklenenAcik = !yuklenenAcik; urunleriCiz(); };
 function urunDegistir(yeni) {
   const i = urunler.findIndex(u => u.id === yeni.id);
   if (i < 0) return;
   urunler[i] = {...urunler[i], ...yeni};
-  const el = document.querySelector(`.urun[data-id="${yeni.id}"]`);
-  if (el) el.outerHTML = urunKarti(urunler[i]);
+  document.querySelectorAll(`.urun[data-id="${yeni.id}"]`).forEach(el => el.outerHTML = urunKarti(urunler[i]));
 }
 
-$("#hepsiSec").onchange = e => {
-  gorunen().filter(u => u.durum !== "tamam").forEach(u => e.target.checked ? secili.add(u.id) : secili.delete(u.id));
-  urunleriCiz();
-};
 $("#temizleBtn").onclick = async () => {
   if (!await onayla("Etsy'ye yüklenmiş ürünlerin dosyaları siteden silinsin mi? (Etsy'deki listing'lere dokunulmaz)", "Temizle", true)) return;
   const r = await api("/api/yuklenenleri-temizle", {});
@@ -350,17 +352,13 @@ $("#temizleBtn").onclick = async () => {
 };
 
 const kartId = el => el.closest(".urun")?.dataset.id;
-$("#urunler").addEventListener("change", e => {
+const listeler = [$("#urunler"), $("#yuklenenler")];
+const herListe = (tur, fn) => listeler.forEach(l => l.addEventListener(tur, fn));
+herListe("change", e => {
   const id = kartId(e.target); if (!id) return;
-  if (e.target.classList.contains("secim")) {
-    e.target.checked ? secili.add(id) : secili.delete(id);
-    e.target.closest(".urun").classList.toggle("secili", e.target.checked);
-    ozetGuncelle();
-  } else if (e.target.matches(".f-baslik,.f-etiket,.f-fiyat,.f-adet")) {
-    urunKaydet(e.target.closest(".urun"));
-  }
+  if (e.target.matches(".f-baslik,.f-etiket,.f-fiyat,.f-adet")) urunKaydet(e.target.closest(".urun"));
 });
-$("#urunler").addEventListener("input", e => {
+herListe("input", e => {
   const kart = e.target.closest(".urun"); if (!kart) return;
   if (e.target.classList.contains("f-baslik")) {
     const n = e.target.value.length, s = kart.querySelector('[data-s="baslik"]');
@@ -371,7 +369,7 @@ $("#urunler").addEventListener("input", e => {
     s.textContent = `${n} / 13`; s.classList.toggle("asim", n > 13);
   }
 });
-$("#urunler").addEventListener("click", async e => {
+herListe("click", async e => {
   const id = kartId(e.target);
   if (e.target.dataset.g) {
     const kart = e.target.closest(".urun");
@@ -391,7 +389,6 @@ $("#urunler").addEventListener("click", async e => {
     const u = urunler.find(x => x.id === id);
     if (!await onayla(`"${u.ad}" siteden silinsin mi?${u.durum === "tamam" ? " (Etsy'deki listing'e dokunulmaz)" : ""}`, "Sil", true)) return;
     await api("/api/urun/" + id, null, "DELETE");
-    secili.delete(id);
     urunleriYukle();
   }
 });
@@ -418,36 +415,31 @@ async function metinUret(id, btn) {
     return false;
   }
 }
-$("#eksikMetinBtn").onclick = async e => {
-  const eksik = urunler.filter(u => !u.baslik && u.durum !== "tamam");
-  if (!eksik.length) return bildir("Tüm ürünlerin metni hazır.");
-  e.target.disabled = true;
-  for (let i = 0; i < eksik.length; i++) {
-    e.target.textContent = `Yazılıyor ${i + 1}/${eksik.length}…`;
-    if (!await metinUret(eksik[i].id)) break;
-  }
-  e.target.disabled = false; e.target.textContent = "Eksik metinleri üret";
-};
-
 /* ------------------------------------------------ yükleme */
 $("#yukleBtn").onclick = async () => {
-  const magaza = $("#magazaSec").value;
+  const magaza = $("#magazaSec").value, hedefler = seciliHedefler();
   const m = durumBilgi.magazalar.find(x => x.ad === magaza);
   if (!m) return bildir("Önce Mağazalar sayfasından bir mağaza ekle.", true);
-  if (!m.bagli) return bildir(`${magaza} henüz Etsy'ye bağlı değil.`, true);
-  const idler = urunler.filter(u => secili.has(u.id) && u.durum !== "tamam").map(u => u.id);
-  const eksik = urunler.filter(u => idler.includes(u.id) && (!u.baslik || u.etiketler.length < 5));
-  if (eksik.length) return bildir(`Önce başlık ve etiket yazılmalı: ${eksik.map(u => u.ad).join(", ")}`, true);
-  if (!await onayla(`${idler.length} ürün ${magaza} mağazasında DRAFT olarak açılacak. Sadece görseller yüklenir, dosya yüklenmez.`, "Draft olarak aç")) return;
+  if (hedefler.includes("etsy") && !m.bagli) return bildir(`${magaza} henüz Etsy'ye bağlı değil.`, true);
+  const liste = bekleyenler(), idler = liste.map(u => u.id);
+  if (hedefler.includes("etsy") || hedefler.includes("gonderi")) {
+    const eksik = liste.filter(u => !u.baslik || u.etiketler.length < 5);
+    if (eksik.length) return bildir(`Önce başlık ve etiket yazılmalı: ${eksik.map(u => u.ad).join(", ")}`, true);
+  }
+  const satir = [];
+  if (hedefler.includes("etsy")) satir.push(`Etsy'de ${magaza} mağazasında DRAFT olarak açılacak (dosya yüklenmez).`);
+  const ig = hedefler.filter(h => h !== "etsy").map(h => HEDEF_ADI[h]);
+  if (ig.length) satir.push(`${ig.join(" ve ")} paylaşım sırasına eklenecek. Paylaşmadan önce Claude onayını alır.`);
+  if (!await onayla(`${idler.length} ürün: ${satir.join(" ")}`, "Gönder")) return;
   try {
-    const {is_id} = await api("/api/yukle", {magaza, idler});
-    isIzle(is_id, idler.length);
+    const {is_id} = await api("/api/yukle", {magaza, idler, hedefler});
+    isIzle(is_id, idler.length, hedefler);
   } catch (err) { bildir(err.message, true); }
 };
 
-function isIzle(id, toplam) {
+function isIzle(id, toplam, hedefler = ["etsy"]) {
   $("#isPanel").classList.remove("gizli");
-  $("#isBaslik").textContent = "Etsy'ye yükleniyor";
+  $("#isBaslik").textContent = hedefler.includes("etsy") ? "Etsy'ye yükleniyor" : "Paylaşım sırasına ekleniyor";
   $("#yukleBtn").disabled = true;
   const t = setInterval(async () => {
     let j;
@@ -464,8 +456,8 @@ function isIzle(id, toplam) {
     if (j.durum === "bitti") {
       clearInterval(t);
       $("#isBaslik").textContent = j.ozet.hata ? "Bitti, hatalar var" : "Tamamlandı";
-      bildir(`${j.ozet.tamam} ürün draft olarak açıldı${j.ozet.hata ? `, ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
-      Object.entries(j.urunler).forEach(([uid, u]) => { if (u.durum === "tamam") secili.delete(uid); });
+      const igVar = (j.ozet.instagram || []).length;
+      bildir(`${j.ozet.tamam} ürün ${hedefler.includes("etsy") ? "draft olarak açıldı" : "hazırlandı"}${igVar ? ", Instagram sırasına eklendi. Paylaşmak için Claude'a “Instagram sırasını paylaş” yaz" : ""}${j.ozet.hata ? ` · ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
       const hatali = Object.entries(j.urunler).filter(([, u]) => u.durum === "hata");
       await urunleriYukle();
       for (const [uid, u] of hatali) {
@@ -522,7 +514,7 @@ function igKart(g) {
     </div>
     <div class="govde">
       <div class="ust">
-        <div><div class="urun-ad">${esc(g.ad)}</div><div class="urun-yol">Etsy listing #${g.listing_id}</div></div>
+        <div><div class="urun-ad">${esc(g.ad)}</div><div class="urun-yol">${g.listing_id ? `Etsy listing #${g.listing_id}` : "Etsy'de yok"}</div></div>
       </div>
       <div class="ig-turler">
         <div class="ig-tur">
