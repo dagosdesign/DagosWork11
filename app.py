@@ -124,6 +124,7 @@ def durum():
             "fiyat": m["fiyat"], "adet": m["adet"], "kategori": m["kategori"],
             "otomatik_yenile": m["otomatik_yenile"], "aciklama": m["aciklama"],
             "etiket": m.get("etiket") or "",
+            "kapanis": m.get("kapanis") or "",
         })
     return jsonify({"openai_var": bool(v.get("openai_api_key")),
                     "openai_anahtar": maskele(v.get("openai_api_key", "")),
@@ -156,6 +157,7 @@ def magaza_kaydet():
         "otomatik_yenile": bool(d.get("otomatik_yenile", True)),
         "aciklama": d.get("aciklama") or "",
         "etiket": d.get("etiket") if d.get("etiket") in ("3dgs", "hudarus") else "",
+        "kapanis": d.get("kapanis") if d.get("kapanis") in urunler.KAPANIS else "",
     }
     if d.get("keystring"):
         alan["keystring"] = d["keystring"].strip()

@@ -97,6 +97,7 @@ function magazalariCiz() {
         <dt>Fiyat</dt><dd>$${Number(m.fiyat).toFixed(2)}</dd>
         <dt>Adet</dt><dd>${m.adet}</dd>
         <dt>Kategori</dt><dd>${esc(m.kategori)}</dd>
+        <dt>Kapanış görseli</dt><dd>${{"3dgs": "3Dgs", "hudarus": "Hudarus"}[m.kapanis] || "Yok"}</dd>
         <dt>Ana görsel etiketi</dt><dd>${{"3dgs": "Teknik kart (lacivert-mercan)", "hudarus": "Köşe hapları (turuncu)"}[m.etiket] || "Yok"}</dd>
         <dt>Keystring</dt><dd>${esc(m.keystring)}</dd>
       </dl>
@@ -116,7 +117,7 @@ function magazaFormAc(m) {
   f.ad.readOnly = !!m;
   if (m) {
     f.ad.value = m.ad; f.kategori.value = m.kategori; f.fiyat.value = m.fiyat; f.adet.value = m.adet;
-    f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama; f.etiket.value = m.etiket || "";
+    f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama; f.etiket.value = m.etiket || ""; f.kapanis.value = m.kapanis || "";
   }
   f.keystring.placeholder = f.shared_secret.placeholder = m ? "Değiştirmeyeceksen boş bırak" : "";
   aciklamaSay();
@@ -143,7 +144,7 @@ $("#magazaForm").onsubmit = async e => {
   try {
     await api("/api/magaza", {
       ad: f.ad.value, kategori: f.kategori.value, keystring: f.keystring.value, shared_secret: f.shared_secret.value,
-      fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value,
+      fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value, kapanis: f.kapanis.value,
     });
     f.classList.add("gizli");
     bildir("Kaydedildi. Şimdi 'Etsy'ye bağla'ya bas.");
@@ -247,6 +248,14 @@ function sekmeGuncelle() {
 }
 document.querySelectorAll(".sekme").forEach(b => b.onclick = () => { filtre = b.dataset.filtre; sekmeGuncelle(); urunleriCiz(); });
 const gorunen = () => urunler.filter(u => filtre === "yuklenen" ? u.durum === "tamam" : u.durum !== "tamam");
+function urunGorselNotu(u) {
+  const m = durumBilgi.magazalar.find(x => x.ad === $("#magazaSec").value) || {};
+  const sinir = m.kapanis ? 9 : 10;
+  let t = `${u.gorsel_sayisi} görsel`;
+  if (u.gorsel_sayisi > sinir) t += ` · ilk ${sinir}'u yüklenir`;
+  if (m.kapanis) t += " · sona kapanış görseli eklenir";
+  return t;
+}
 const gorselUrl = (u, ad) => `/api/gorsel/${u.id}/${encodeURIComponent(ad)}`;
 
 function urunKarti(u) {
@@ -271,7 +280,7 @@ function urunKarti(u) {
     </div>
     <div class="govde">
       <div class="ust">
-        <div><div class="urun-ad">${esc(u.ad)}</div><div class="urun-yol">${u.gorsel_sayisi} görsel${u.gorsel_sayisi > 10 ? " · ilk 10'u yüklenir" : ""}</div></div>
+        <div><div class="urun-ad">${esc(u.ad)}</div><div class="urun-yol">${urunGorselNotu(u)}</div></div>
         <div class="rozetler">${rozet.join("")}</div>
       </div>
       <label class="alan"><span>Başlık <em class="sayac ${bl > 140 ? "asim" : ""}" data-s="baslik">${bl} / 140</em></span>

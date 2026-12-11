@@ -8,6 +8,11 @@ GORSEL_UZANTI = {".jpg", ".jpeg", ".png", ".gif"}
 URUN_DOSYASI = "etsy_urun.json"
 SONUC_DOSYASI = "etsy_sonuc.json"
 META_DOSYASI = "_meta.json"
+KAPANIS = {"3dgs": "3dgs.jpg", "hudarus": "hudarus.jpg"}    # her listing'in son gorseli
+
+
+def kapanis_yolu(ad):
+    return Path(__file__).parent / "kapanis" / KAPANIS[ad] if ad in KAPANIS else None
 
 
 def urun_adi(k):
@@ -164,7 +169,8 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
         log("Zaten yüklenmiş, atlandı.")
         return sonuc
 
-    resim = gorseller(k)[:10]
+    kapanis = kapanis_yolu(istemci.m.get("kapanis") or "")
+    resim = gorseller(k)[:9 if kapanis else 10]          # Etsy en fazla 10 gorsel alir
     if not resim:
         raise RuntimeError("Klasörde görsel yok.")
 
@@ -197,6 +203,12 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
                 log(f"{g.name} kare olmadığı için etiketsiz yüklendi.")
         istemci.gorsel_yukle(lid, gonderilen, i)
         sonuc["gorseller"].append(g.name)
+        json_yaz(sonuc_f, sonuc)
+
+    if kapanis and "_kapanis" not in sonuc["gorseller"]:
+        log("Kapanış görseli en sona ekleniyor...")
+        istemci.gorsel_yukle(lid, kapanis, len(resim) + 1)
+        sonuc["gorseller"].append("_kapanis")
         json_yaz(sonuc_f, sonuc)
 
     sonuc.update({"durum": "tamam", "tarih": datetime.now().isoformat(timespec="seconds"),
