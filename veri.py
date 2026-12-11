@@ -14,7 +14,7 @@ VARSAYILAN_MAGAZA = {
     "keystring": "", "shared_secret": "",
     "fiyat": 4.0, "adet": 999, "kategori": "3D Printer Files", "taxonomy_id": None,
     "otomatik_yenile": True, "aciklama": "", "etiket": "", "kapanis": "", "instagram": "", "hashtag": "",
-    "cults_kullanici": "", "cults_anahtar": "", "cults_kategori": "", "cults_kategori_adi": "", "cults_gorunurluk": "DEACTIVATED",
+    "cults_kullanici": "", "cults_anahtar": "", "cults_kategori": "", "cults_kategori_adi": "", "cults_gorunurluk": "DEACTIVATED", "cults_aciklama": "",
     # baglanti bilgileri (uygulama doldurur)
     "access_token": None, "refresh_token": None, "expires_at": 0, "shop_id": None,
     "shop_adi": None, "taxonomy": {},

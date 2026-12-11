@@ -77,6 +77,53 @@ def ilk_bos_kose(m, w, h, sira=("sag_ust", "sol_ust", "sag_alt", "sol_alt")):
     return None
 
 
+def doluluk(m, kutu, n=250):
+    x0, y0, x1, y1 = [int(v * n / S) for v in kutu]
+    p = m[max(0, y0):y1 + 1, max(0, x0):x1 + 1]
+    return float(p.mean()) if p.size else 1.0
+
+
+def yer_bul(im, w, h, sira):
+    """Etiket icin yer: (x, y, olcek). Once kose, sonra koseden iceri kayarak bos yer, sonra kucultup tekrar.
+    Hic bos yer yoksa (urun kareyi dolduruyorsa) modele en az degen kose, kucuk olcekte."""
+    ham = model_maskesi(im)
+    m = guvenli_maske(ham)
+    for olc in (1.0, 0.85, 0.72):
+        W, H = int(w * olc), int(h * olc)
+        kk = kose_kutulari(W, H)
+        yer = ilk_bos_kose(m, W, H, sira)
+        if yer:
+            return yer[1], yer[2], olc
+        for kose in sira:                       # koseden iceri kaydir
+            x0, y0 = kk[kose]
+            dx = -1 if kose.startswith("sag") else 1
+            dy = -1 if kose.endswith("alt") else 1
+            for adim in range(1, 9):
+                for ax, ay in ((adim, 0), (0, adim), (adim, adim)):
+                    x, y = x0 + dx * ax * 40, y0 + dy * ay * 40
+                    if KENAR <= x <= S - KENAR - W and UST_ALT <= y <= S - UST_ALT - H and bos_mu(m, (x, y, x + W, y + H)):
+                        return x, y, olc
+    olc = 0.72
+    W, H = int(w * olc), int(h * olc)
+    kk = kose_kutulari(W, H)
+    en_iyi = min(sira, key=lambda k: (round(doluluk(ham, (*kk[k], kk[k][0] + W, kk[k][1] + H)), 2), sira.index(k)))
+    x, y = kk[en_iyi]
+    return x, y, olc
+
+
+def sprite_bas(im, sprite, x, y, olc):
+    """Tam boy cizilmis etiketi (RGBA) olcekleyip golgesiyle gorsele basar."""
+    if olc != 1.0:
+        sprite = sprite.resize((int(sprite.width * olc), int(sprite.height * olc)), Image.LANCZOS)
+    im = im.convert("RGBA")
+    golge = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    golge.paste((0, 0, 0, 60), (x, y + int(8 * olc)), sprite.split()[3].point(lambda a: 255 if a > 10 else 0))
+    im = Image.alpha_composite(im, golge.filter(ImageFilter.GaussianBlur(12)))
+    katman = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    katman.paste(sprite, (x, y), sprite)
+    return Image.alpha_composite(im, katman)
+
+
 # ---------------------------------------------------------------- cizim yardimcilari
 def harf_aralikli(d, xy, t, f, renk, ar):
     x, y = xy
@@ -103,20 +150,17 @@ def dgs_etiketi(im, sira=0):
     W = int(max(olc.textlength("STL + 3MF", font=f2), genislik(olc, "DIGITAL DOWNLOAD", f3, 3),
                 genislik(olc, "FILE FORMAT", f1, 3)) + 92)
     H = 178
-    yer = ilk_bos_kose(guvenli_maske(model_maskesi(im)), W, H,
-                       dondur(("sag_ust", "sol_alt", "sol_ust", "sag_alt"), sira))
-    if not yer:
-        return im
-    _, x, y = yer
-    im = golge_ekle(im.convert("RGBA"), lambda d, k, c: d.rectangle((x + k[0], y + k[1], x + W + k[0], y + H + k[1]), fill=c))
-    d = ImageDraw.Draw(im)
+    gx, gy, olc = yer_bul(im, W, H, dondur(("sag_ust", "sol_alt", "sol_ust", "sag_alt"), sira))
+    sp = Image.new("RGBA", (W + 1, H + 1), (0, 0, 0, 0))
+    x = y = 0
+    d = ImageDraw.Draw(sp)
     d.rectangle((x, y, x + W, y + H), fill=zemin, outline=vurgu, width=3)
     d.rectangle((x, y, x + 12, y + H), fill=serit)
     harf_aralikli(d, (x + 40, y + 17), "FILE FORMAT", f1, ust, 3)
     d.text((x + 38, y + 40), "STL + 3MF", font=f2, fill=ana)
     d.line((x + 40, y + 120, x + W - 28, y + 120), fill=vurgu + (110,), width=2)
     harf_aralikli(d, (x + 40, y + 131), "DIGITAL DOWNLOAD", f3, alt, 3)
-    return im.convert("RGB")
+    return sprite_bas(im, sp, gx, gy, olc).convert("RGB")
 
 
 # ---------------------------------------------------------------- 3D Hudarus: turuncu kose haplari
@@ -145,9 +189,16 @@ def hudarus_etiketi(im, sira=0):
     wb, hb = _hap_olc(d, "STL + 3MF", fa, 2, False, 78)
     wc, hc = _hap_olc(d, "NOT A PHYSICAL ITEM", fc, 2, False, 58)
     GW, GH = max(wa, wb), ha + 14 + hb
-    yerA = ilk_bos_kose(m, GW, GH, dondur(("sol_ust", "sag_alt", "sag_ust", "sol_alt"), sira))
-    if not yerA:
-        return im
+    sira_a = dondur(("sol_ust", "sag_alt", "sag_ust", "sol_alt"), sira)
+    yerA = ilk_bos_kose(m, GW, GH, sira_a)
+    if not yerA:  # urun kareyi dolduruyor: iki hap kayarak/kuculerek yerlestirilir, ucuncu hap atlanir
+        gx, gy, olc = yer_bul(im, GW, GH, sira_a)
+        sagda = gx + GW * olc / 2 > S / 2
+        sp = Image.new("RGBA", (GW + 1, GH + 1), (0, 0, 0, 0))
+        d = ImageDraw.Draw(sp)
+        _hap(d, GW - wa if sagda else 0, 0, "DIGITAL FILE", fa, tur, krem, 3, True, 78)
+        _hap(d, GW - wb if sagda else 0, ha + 14, "STL + 3MF", fa, krem + (255,), koyu, 2, False, 78, tur)
+        return sprite_bas(im, sp, gx, gy, olc).convert("RGB")
     kA, xA, yA = yerA
     karsi = {"sol_ust": ("sag_alt", "sag_ust", "sol_alt"), "sag_ust": ("sol_alt", "sol_ust", "sag_alt"),
              "sol_alt": ("sag_ust", "sag_alt", "sol_ust"), "sag_alt": ("sol_ust", "sol_alt", "sag_ust")}[kA]

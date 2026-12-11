@@ -60,6 +60,7 @@ def _arguman_adlari(kullanici, anahtar):
         alanlar = {f["name"]: f["args"] for f in mt.get("fields") or []}
         _arg_onbellek["_mutasyonlar"] = sorted(alanlar)
         _arg_onbellek["_detay"] = alanlar.get("createCreation") or []
+        _arg_onbellek["_guncelle"] = alanlar.get("updateCreation") or []
         _arg_onbellek["createCreation"] = {a["name"] for a in _arg_onbellek["_detay"]}
     return _arg_onbellek["createCreation"]
 
@@ -85,7 +86,8 @@ def sema(kullanici, anahtar):
         except CultsHata:
             pass
     return {"mutasyonlar": _arg_onbellek.get("_mutasyonlar"), "enumlar": enumlar,
-            "createCreation": {a["name"]: _tip(a["type"]) for a in _arg_onbellek.get("_detay") or []}}
+            "createCreation": {a["name"]: _tip(a["type"]) for a in _arg_onbellek.get("_detay") or []},
+            "updateCreation": {a["name"]: _tip(a["type"]) for a in _arg_onbellek.get("_guncelle") or []}}
 
 
 def _gql(v):

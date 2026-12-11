@@ -143,6 +143,21 @@ class EtsyMagaza:
             veri_["tags"] = ",".join(etiketler)
         return self._istek("PATCH", f"/shops/{self.shop_id}/listings/{listing_id}", data=veri_)
 
+    def listing_oku(self, listing_id):
+        return self._istek("GET", f"/listings/{listing_id}")
+
+    def aktif_listingler(self, limit=10):
+        return self._istek("GET", f"/shops/{self.shop_id}/listings/active", params={"limit": limit}).get("results", [])
+
+    def aciklama_guncelle(self, listing_id, aciklama):
+        return self._istek("PATCH", f"/shops/{self.shop_id}/listings/{listing_id}", data={"description": aciklama})
+
+    def gorselleri_oku(self, listing_id):
+        return self._istek("GET", f"/listings/{listing_id}/images").get("results", [])
+
+    def gorsel_sil(self, listing_id, gorsel_id):
+        return self._istek("DELETE", f"/shops/{self.shop_id}/listings/{listing_id}/images/{gorsel_id}")
+
     def gorsel_yukle(self, listing_id, yol, sira):
         with open(yol, "rb") as fh:
             return self._istek("POST", f"/shops/{self.shop_id}/listings/{listing_id}/images",

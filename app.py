@@ -133,6 +133,7 @@ def durum():
             "cults_kullanici": m.get("cults_kullanici") or "", "cults_anahtar": maskele(m.get("cults_anahtar") or ""),
             "cults_kategori": m.get("cults_kategori") or "", "cults_kategori_adi": m.get("cults_kategori_adi") or "",
             "cults_gorunurluk": m.get("cults_gorunurluk") or "DEACTIVATED",
+            "cults_aciklama": m.get("cults_aciklama") or "",
             "cults_bagli": bool(m.get("cults_kullanici") and m.get("cults_anahtar") and m.get("cults_kategori")),
         })
     return jsonify({"openai_var": bool(v.get("openai_api_key")),
@@ -172,6 +173,7 @@ def magaza_kaydet():
         "cults_kullanici": (d.get("cults_kullanici") or "").strip()[:80],
         "cults_kategori": str(d.get("cults_kategori") or "").strip()[:90],
         "cults_kategori_adi": (d.get("cults_kategori_adi") or "").strip()[:120],
+        "cults_aciklama": (d.get("cults_aciklama") or "")[:10000],
         "cults_gorunurluk": d.get("cults_gorunurluk") if d.get("cults_gorunurluk") in ("PUBLIC", "SECRET", "DEACTIVATED") else "DEACTIVATED",
     }
     if d.get("cults_anahtar"):
@@ -551,6 +553,57 @@ def cults_yukle(k, ad, log):
     urunler.json_yaz(f, {"url": url, "magaza": ad, "tarih": datetime.now().isoformat(timespec="seconds")})
     log(f"Cults3D'de oluşturuldu ({CULTS_GORUNURLUK.get(m.get('cults_gorunurluk') or 'DEACTIVATED')}): {url}")
     return url
+
+
+@app.post("/api/etsy-aciklama-getir")
+def etsy_aciklama_getir():
+    """Etsy'deki bir listing'in (verilmezse en yeni aktif listing'in) aciklamasini getirir."""
+    d = request.get_json()
+    try:
+        ist = etsy_api.EtsyMagaza(d.get("magaza"))
+        if d.get("listing_id"):
+            l = ist.listing_oku(int(d["listing_id"]))
+            return jsonify({"listing_id": l.get("listing_id"), "baslik": l.get("title"), "aciklama": l.get("description")})
+        sonuc = [{"listing_id": l.get("listing_id"), "baslik": l.get("title"), "aciklama": l.get("description")}
+                 for l in ist.aktif_listingler(int(d.get("limit") or 5))]
+        return jsonify({"listingler": sonuc})
+    except Exception as e:
+        return hata(e)
+
+
+@app.post("/api/etsy-onar")
+def etsy_onar():
+    """Etsy'deki draft'i duzeltir: aciklamayi magazanin Etsy metniyle degistirir, numarali gorselleri etiketli yukler."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+        sonuc = urunler.json_oku(k / urunler.SONUC_DOSYASI) or {}
+        lid, ad = sonuc.get("listing_id"), sonuc.get("magaza")
+        if not lid:
+            raise RuntimeError("Bu ürün Etsy'de yok.")
+        ist = etsy_api.EtsyMagaza(ad)
+        yapilan = []
+        if d.get("aciklama", True):
+            metin = (ist.m.get("aciklama") or "").strip()
+            if not metin:
+                raise RuntimeError("Mağazanın Etsy açıklaması boş.")
+            ist.aciklama_guncelle(lid, metin); yapilan.append("açıklama")
+        if d.get("gorseller", True) and ist.m.get("etiket"):
+            mevcut = sorted(ist.gorselleri_oku(lid), key=lambda g: g.get("rank") or 0)
+            for sira, g in enumerate(urunler.gorseller(k)[:len(mevcut)], 1):
+                if urunler.gorsel_numarasi(g) is None:
+                    continue
+                etiketli = urunler.etiketli_gorsel(g, ist.m["etiket"])
+                if not etiketli:
+                    continue
+                eski = next((x for x in mevcut if x.get("rank") == sira), None)
+                if eski:
+                    ist.gorsel_sil(lid, eski["listing_image_id"])
+                ist.gorsel_yukle(lid, etiketli, sira); yapilan.append(f"{sira}. görsel etiketli")
+        return jsonify({"listing_id": lid, "yapilan": yapilan})
+    except Exception as e:
+        traceback.print_exc()
+        return hata(e)
 
 
 @app.post("/api/cults-gonder")

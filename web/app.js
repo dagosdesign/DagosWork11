@@ -125,6 +125,7 @@ function magazaFormAc(m) {
     f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama; f.etiket.value = m.etiket || ""; f.kapanis.value = m.kapanis || ""; f.instagram.value = m.instagram || ""; f.hashtag.value = m.hashtag || "";
     f.cults_kullanici.value = m.cults_kullanici || "";
     f.cults_gorunurluk.value = m.cults_gorunurluk || "DEACTIVATED";
+    f.cults_aciklama.value = m.cults_aciklama || "";
   }
   f.cults_kategori.innerHTML = m && m.cults_kategori
     ? `<option value="${esc(m.cults_kategori)}">${esc(m.cults_kategori_adi || m.cults_kategori)}</option>` : `<option value="">Önce bağlan</option>`;
@@ -155,7 +156,7 @@ $("#magazaForm").onsubmit = async e => {
     await api("/api/magaza", {
       ad: f.ad.value, kategori: f.kategori.value, keystring: f.keystring.value, shared_secret: f.shared_secret.value,
       fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value, kapanis: f.kapanis.value, instagram: f.instagram.value, hashtag: f.hashtag.value,
-      cults_kullanici: f.cults_kullanici.value, cults_gorunurluk: f.cults_gorunurluk.value, cults_anahtar: f.cults_anahtar.value, cults_kategori: f.cults_kategori.value,
+      cults_kullanici: f.cults_kullanici.value, cults_gorunurluk: f.cults_gorunurluk.value, cults_aciklama: f.cults_aciklama.value, cults_anahtar: f.cults_anahtar.value, cults_kategori: f.cults_kategori.value,
       cults_kategori_adi: f.cults_kategori.value ? f.cults_kategori.selectedOptions[0].textContent.trim() : "",
     });
     f.classList.add("gizli");
