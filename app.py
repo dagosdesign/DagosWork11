@@ -132,6 +132,7 @@ def durum():
             "instagram": m.get("instagram") or "", "hashtag": m.get("hashtag") or "",
             "cults_kullanici": m.get("cults_kullanici") or "", "cults_anahtar": maskele(m.get("cults_anahtar") or ""),
             "cults_kategori": m.get("cults_kategori") or "", "cults_kategori_adi": m.get("cults_kategori_adi") or "",
+            "cults_gorunurluk": m.get("cults_gorunurluk") or "DEACTIVATED",
             "cults_bagli": bool(m.get("cults_kullanici") and m.get("cults_anahtar") and m.get("cults_kategori")),
         })
     return jsonify({"openai_var": bool(v.get("openai_api_key")),
@@ -171,6 +172,7 @@ def magaza_kaydet():
         "cults_kullanici": (d.get("cults_kullanici") or "").strip()[:80],
         "cults_kategori": str(d.get("cults_kategori") or "").strip()[:90],
         "cults_kategori_adi": (d.get("cults_kategori_adi") or "").strip()[:120],
+        "cults_gorunurluk": d.get("cults_gorunurluk") if d.get("cults_gorunurluk") in ("PUBLIC", "SECRET", "DEACTIVATED") else "DEACTIVATED",
     }
     if d.get("cults_anahtar"):
         alan["cults_anahtar"] = d["cults_anahtar"].strip()
@@ -515,6 +517,9 @@ def genel_dosya(jeton, _ad):
     return send_file(p, as_attachment=p.suffix.lower() in urunler.MODEL_UZANTI, download_name=Path(ad).name)
 
 
+CULTS_GORUNURLUK = {"DEACTIVATED": "kapalı, Cults'ta sen açarsın", "SECRET": "gizli, sadece linkle", "PUBLIC": "herkese açık"}
+
+
 def cults_yukle(k, ad, log):
     """Urunu Cults3D'de olusturur (Cults hemen yayinlar). Basariliysa url doner."""
     f = k / urunler.CULTS_DOSYASI
@@ -542,9 +547,9 @@ def cults_yukle(k, ad, log):
         [dosya_linki(k.name, x.name) for x in modeller],
         ana, urun.get("fiyat") or m.get("fiyat") or 4,
         etiketler=urun.get("etiketler") or [], alt_kategoriler=[alt] if alt else None,
-        gorunurluk=m.get("cults_gorunurluk") or None)
+        gorunurluk=m.get("cults_gorunurluk") or "DEACTIVATED")
     urunler.json_yaz(f, {"url": url, "magaza": ad, "tarih": datetime.now().isoformat(timespec="seconds")})
-    log(f"Cults3D'de yayında: {url}")
+    log(f"Cults3D'de oluşturuldu ({CULTS_GORUNURLUK.get(m.get('cults_gorunurluk') or 'DEACTIVATED')}): {url}")
     return url
 
 

@@ -118,6 +118,12 @@
           <button type="button" class="ikincil kucuk" id="cultsTestBtn">Bağlan ve kategorileri getir</button>
           <label class="alan cults-kat"><span>Cults3D kategorisi</span><select name="cults_kategori"><option value="">Önce bağlan</option></select></label>
         </div>
+        <label class="alan"><span>Cults3D'de nasıl açılsın?</span>
+          <select name="cults_gorunurluk">
+            <option value="DEACTIVATED">Kapalı (taslak gibi) · kontrol edip Cults'ta sen açarsın</option>
+            <option value="SECRET">Gizli · sadece linki olan görür</option>
+            <option value="PUBLIC">Herkese açık · hemen yayında</option>
+          </select></label>
       </fieldset>
       <label class="tik"><input type="checkbox" name="otomatik_yenile" checked> Listing'ler süresi dolunca otomatik yenilensin</label>
       <label class="alan"><span>Standart açıklama metni <em id="aciklamaSayac"></em></span><textarea name="aciklama" rows="14"></textarea></label>
