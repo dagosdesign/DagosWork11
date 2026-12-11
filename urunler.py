@@ -26,7 +26,7 @@ def dogal_sira(p):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", p.name)]
 
 
-NUMARA = re.compile(r"^(\d+)(?:$|[\s._\-])")
+NUMARA = re.compile(r"^\s*(\d+)\s*$")  # sadece adi tamamen sayi olanlar: 1.png, 2.png
 
 
 def gorsel_sirasi(f):
