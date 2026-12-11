@@ -336,6 +336,36 @@ def urun_kaydet():
         return hata(e)
 
 
+@app.post("/api/etsy-guncelle")
+def etsy_guncelle():
+    """Etsy'de acilmis draft'in basligini ve etiketlerini sitedeki haliyle gunceller."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+    except KeyError as e:
+        return hata(e, 404)
+    sonuc = urunler.json_oku(k / urunler.SONUC_DOSYASI) or {}
+    urun = urunler.json_oku(k / urunler.URUN_DOSYASI) or {}
+    lid = sonuc.get("listing_id")
+    if not lid:
+        return hata("Bu ürün henüz Etsy'ye gönderilmemiş.")
+    sorun = urunler.kontrol(urun)
+    if sorun:
+        return hata("; ".join(sorun))
+    adaylar = [sonuc["magaza"]] if sonuc.get("magaza") else \
+        [d.get("magaza")] + [a for a in veri.oku()["magazalar"] if a != d.get("magaza")]
+    son = None
+    for ad in [a for a in adaylar if a]:
+        try:
+            etsy_api.EtsyMagaza(ad).listing_guncelle(lid, urun["baslik"], urun.get("etiketler", []))
+            sonuc["magaza"] = ad
+            urunler.json_yaz(k / urunler.SONUC_DOSYASI, sonuc)
+            return jsonify({"ok": True, "magaza": ad, **urunler.urun_bilgisi(k)})
+        except Exception as e:
+            son = e
+    return hata(f"Etsy'de güncellenemedi: {son}")
+
+
 @app.post("/api/metin-uret")
 def metin_uret():
     d = request.get_json()

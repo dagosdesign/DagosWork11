@@ -118,10 +118,12 @@ def urun_bilgisi(k, magaza_ayari=None):
         "pdfler": [p.name for p in pdf],
         "baslik": urun.get("baslik", ""), "etiketler": urun.get("etiketler", []),
         "fiyat": urun.get("fiyat", m.get("fiyat", 4.0)), "adet": urun.get("adet", m.get("adet", 999)),
-        "durum": sonuc.get("durum"), "listing_id": sonuc.get("listing_id"),
+        "durum": sonuc.get("durum"), "listing_id": sonuc.get("listing_id"), "magaza": sonuc.get("magaza"),
         "duzenle": sonuc.get("duzenle"),
     }
     sorun = []
+    if not sonuc.get("durum") and (not bilgi["baslik"] or len(bilgi["etiketler"]) < 5):
+        sorun.append("Başlık ve en az 5 etiket bekleniyor")
     if bilgi["baslik"]:
         sorun += kontrol(bilgi)
     bilgi["sorunlar"] = sorun
@@ -175,10 +177,8 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
         raise RuntimeError("Klasörde görsel yok.")
 
     urun = json_oku(k / URUN_DOSYASI) or {}
-    if not urun.get("baslik"):
-        urun = urun_kaydet(yol, varsayilan_baslik(k), urun.get("etiketler", []),
-                           urun.get("fiyat", istemci.m.get("fiyat", 4.0)), urun.get("adet", istemci.m.get("adet", 999)))
-        log(f"Başlık yazılmamış, klasör adı kullanıldı: {urun['baslik']}")
+    if not urun.get("baslik") or len(urun.get("etiketler") or []) < 5:
+        raise RuntimeError("Başlık ve en az 5 etiket yazılmadan Etsy'ye gönderilmez.")
     s = kontrol(urun)
     if s:
         raise RuntimeError("; ".join(s))
@@ -187,7 +187,7 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
         log("Draft listing açılıyor...")
         lst = istemci.draft_olustur(urun["baslik"], aciklama, urun["fiyat"], urun["adet"],
                                     urun.get("etiketler", []), taxonomy_id)
-        sonuc = {"listing_id": lst["listing_id"], "durum": "yukleniyor", "gorseller": []}
+        sonuc = {"listing_id": lst["listing_id"], "durum": "yukleniyor", "gorseller": [], "magaza": istemci.ad}
         json_yaz(sonuc_f, sonuc)
     lid = sonuc["listing_id"]
 

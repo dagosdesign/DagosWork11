@@ -137,6 +137,12 @@ class EtsyMagaza:
             veri_["tags"] = ",".join(etiketler)
         return self._istek("POST", f"/shops/{self.shop_id}/listings", data=veri_)
 
+    def listing_guncelle(self, listing_id, baslik, etiketler):
+        veri_ = {"title": baslik}
+        if etiketler:
+            veri_["tags"] = ",".join(etiketler)
+        return self._istek("PATCH", f"/shops/{self.shop_id}/listings/{listing_id}", data=veri_)
+
     def gorsel_yukle(self, listing_id, yol, sira):
         with open(yol, "rb") as fh:
             return self._istek("POST", f"/shops/{self.shop_id}/listings/{listing_id}/images",
