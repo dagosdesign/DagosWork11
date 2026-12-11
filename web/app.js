@@ -206,7 +206,11 @@ $("#ayarForm").onsubmit = async e => {
 };
 
 /* ------------------------------------------------ ürünler */
-$("#magazaSec").onchange = e => { localStorage.setItem("magaza", e.target.value); urunleriCiz(); };
+$("#magazaSec").onchange = e => {
+  localStorage.setItem("magaza", e.target.value); urunleriCiz();
+  const idler = bekleyenler().map(u => u.id);
+  if (idler.length) api("/api/hedefler", {idler, hedefler: seciliHedefler(), magaza: e.target.value}).catch(() => {});
+};
 const seciliEtiket = () => (durumBilgi.magazalar.find(m => m.ad === $("#magazaSec").value) || {}).etiket || "";
 
 async function urunleriYukle() {
@@ -252,6 +256,8 @@ async function gruplariGonder(gruplar) {
     $("#aktarimCubuk").style.width = `${(i / gruplar.length) * 100}%`;
     const fd = new FormData();
     fd.append("ad", g.ad);
+    fd.append("hedefler", seciliHedefler().join(","));
+    fd.append("magaza", $("#magazaSec").value);
     g.dosyalar.forEach(f => fd.append("dosya", f, f.name));
     try {
       const r = await fetch("/api/urun-ekle", {method: "POST", body: fd});
@@ -402,7 +408,11 @@ function hedefGuncelle() {
   let kayitli; try { kayitli = JSON.parse(localStorage.getItem("hedefler") || '["etsy"]'); } catch { kayitli = ["etsy"]; }
   document.querySelectorAll("#hedefPanel .hedef input").forEach(i => {
     if (!i.disabled) i.checked = kayitli.includes(i.value);
-    i.onchange = () => { localStorage.setItem("hedefler", JSON.stringify(seciliHedefler())); hedefGuncelle(); };
+    i.onchange = () => {
+      localStorage.setItem("hedefler", JSON.stringify(seciliHedefler())); hedefGuncelle();
+      const idler = bekleyenler().map(u => u.id);
+      if (idler.length) api("/api/hedefler", {idler, hedefler: seciliHedefler(), magaza: $("#magazaSec").value}).catch(() => {});
+    };
   });
 })();
 $("#yuklenenAc").onclick = () => { yuklenenAcik = !yuklenenAcik; urunleriCiz(); };
@@ -515,7 +525,7 @@ $("#yukleBtn").onclick = async () => {
     : `Cults3D'de ${m.cults_kullanici} hesabında ${m.cults_gorunurluk === "SECRET" ? "gizli" : "kapalı (taslak gibi)"} olarak oluşturulacak.`);
   const ig = hedefler.filter(h => ["gonderi", "hikaye", "pinterest"].includes(h)).map(h => HEDEF_ADI[h]);
   if (hedefler.includes("tiktok")) satir.push("TikTok videosu hazırlanacak (Sosyal Medya sayfasından indirip paylaşırsın).");
-  if (ig.length) satir.push(durumBilgi.windsor_var ? `${ig.join(", ")} hemen paylaşılacak.` : `${ig.join(", ")} paylaşım sırasına eklenecek (otomatik paylaşım için Ayarlar'a Windsor anahtarı gir).`);
+  if (ig.length) satir.push(durumBilgi.windsor_var ? `${ig.join(", ")} hemen paylaşılacak.` : `${ig.join(", ")} paylaşım sırasına eklenecek; Claude paylaşır.`);
   if (!await onayla(`${idler.length} ürün: ${satir.join(" ")}`, "Gönder")) return;
   try {
     const {is_id} = await api("/api/yukle", {magaza, idler, hedefler});
@@ -652,8 +662,8 @@ function igCiz() {
   const sh = igGonderiler.filter(g => g.hikaye.hazir && !g.hikaye.paylasildi).length;
   const sp = igGonderiler.filter(g => g.pinterest.hazir && !g.pinterest.paylasildi).length;
   $("#igKuyruk").innerHTML = sg + sh + sp
-    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye, ${sp} pin var.</b> ${durumBilgi.windsor_var ? "“Sırayı şimdi paylaş”a bas." : "Otomatik paylaşım için Ayarlar'a Windsor API anahtarını gir."}`
-    : `Ürün Yükle'de Instagram, hikâye ya da Pinterest seçip Gönder'e bastığında hemen paylaşılır. Buradan da tek tek sıraya ekleyip “Sırayı şimdi paylaş” diyebilirsin.`;
+    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye, ${sp} pin var.</b> ${durumBilgi.windsor_var ? "“Sırayı şimdi paylaş”a bas." : "Claude'a yazman yeterli, o paylaşır."}`
+    : `Ürün Yükle'de seçtiğin Instagram, hikâye ve Pinterest paylaşımlarını Claude yapar.`;
   $("#igKuyruk").classList.toggle("dolu", !!(sg + sh + sp));
   $("#siraPaylasBtn").classList.toggle("gizli", !(sg + sh + sp) || !durumBilgi.windsor_var);
   const bosMetin = !igGonderiler.length ? "Bu mağazada Etsy'ye yüklenmiş ürün yok. Önce Ürün Yükle sayfasından draft aç."

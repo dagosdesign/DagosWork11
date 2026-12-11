@@ -121,6 +121,8 @@ def urun_bilgisi(k, magaza_ayari=None):
     pdf = pdfler(k)
     bilgi = {
         "id": k.name, "ad": urun_adi(k), "eklenme": (json_oku(k / META_DOSYASI) or {}).get("eklenme"),
+        "hedefler": (json_oku(k / META_DOSYASI) or {}).get("hedefler") or [],
+        "secilen_magaza": (json_oku(k / META_DOSYASI) or {}).get("magaza"),
         "gorseller": [g.name for g in resim[:10]], "gorsel_sayisi": len(resim),
         "numarali": sum(1 for g in resim[:10] if gorsel_numarasi(g) is not None),
         "pdfler": [p.name for p in pdf],

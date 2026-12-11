@@ -317,7 +317,33 @@ def urun_ekle():
     for f in dosyalar:
         isim = guvenli_ad(f.filename) or uuid.uuid4().hex[:6] + Path(f.filename).suffix
         f.save(hedef / isim)
+    _hedef_kaydet(hedef, request.form.get("hedefler"), request.form.get("magaza"))
     return jsonify(urunler.urun_bilgisi(hedef))
+
+
+def _hedef_kaydet(k, hedefler, magaza=None):
+    """Kullanicinin yuklerken sectigi hedefler urunle saklanir (Claude 'yukledim' gorunce buna gore gonderir)."""
+    if hedefler is None:
+        return
+    if isinstance(hedefler, str):
+        hedefler = [h for h in hedefler.split(",") if h]
+    meta = urunler.json_oku(k / urunler.META_DOSYASI) or {}
+    meta["hedefler"] = [h for h in hedefler if h in HEDEFLER]
+    if magaza:
+        meta["magaza"] = magaza
+    urunler.json_yaz(k / urunler.META_DOSYASI, meta)
+
+
+@app.post("/api/hedefler")
+def hedefler_kaydet():
+    """Bekleyen urunlerin hedeflerini/magazasini gunceller (secim degisince)."""
+    d = request.get_json()
+    for uid in d.get("idler") or []:
+        try:
+            _hedef_kaydet(urun_klasoru(uid), d.get("hedefler") or [], d.get("magaza"))
+        except KeyError:
+            pass
+    return jsonify({"ok": True})
 
 
 @app.delete("/api/urun/<uid>")
