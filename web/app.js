@@ -171,7 +171,7 @@ $("#cultsTestBtn").onclick = async e => {
     const sec = id => String(id) === String(secili) ? " selected" : "";
     f.cults_kategori.innerHTML = `<option value="">Kategori seç</option>` + r.kategoriler.map(k =>
       (k.children && k.children.length)
-        ? `<optgroup label="${esc(k.name)}"><option value="${esc(k.id)}"${sec(k.id)}>${esc(k.name)} (genel)</option>${k.children.map(c => `<option value="${esc(c.id)}"${sec(c.id)}>${esc(k.name)} › ${esc(c.name)}</option>`).join("")}</optgroup>`
+        ? `<optgroup label="${esc(k.name)}"><option value="${esc(k.id)}"${sec(k.id)}>${esc(k.name)} (genel)</option>${k.children.map(c => `<option value="${esc(k.id + "|" + c.id)}"${sec(k.id + "|" + c.id)}>${esc(k.name)} › ${esc(c.name)}</option>`).join("")}</optgroup>`
         : `<option value="${esc(k.id)}"${sec(k.id)}>${esc(k.name)}</option>`).join("");
     bildir(`Cults3D bağlantısı tamam, ${r.kategoriler.length} kategori geldi. Kategoriyi seçip kaydet.`);
   } catch (err) { bildir(err.message, true); }

@@ -169,7 +169,7 @@ def magaza_kaydet():
         "instagram": (d.get("instagram") or "").strip().lstrip("@")[:60],
         "hashtag": " ".join((d.get("hashtag") or "").split())[:600],
         "cults_kullanici": (d.get("cults_kullanici") or "").strip()[:80],
-        "cults_kategori": str(d.get("cults_kategori") or "").strip()[:40],
+        "cults_kategori": str(d.get("cults_kategori") or "").strip()[:90],
         "cults_kategori_adi": (d.get("cults_kategori_adi") or "").strip()[:120],
     }
     if d.get("cults_anahtar"):
@@ -534,13 +534,15 @@ def cults_yukle(k, ad, log):
         raise RuntimeError("Klasörde görsel yok.")
     stil = m.get("etiket") or ""
     aciklama = (m.get("aciklama") or "").strip() or urun["baslik"]
+    ana, _, alt = str(m.get("cults_kategori") or "").partition("|")
     log("Cults3D'de oluşturuluyor...")
     url = cults.creation_olustur(
         m.get("cults_kullanici"), m.get("cults_anahtar"), urun["baslik"], aciklama,
         [dosya_linki(k.name, g.name, stil) for g in resim],
         [dosya_linki(k.name, x.name) for x in modeller],
-        m.get("cults_kategori"), urun.get("fiyat") or m.get("fiyat") or 4,
-        etiketler=urun.get("etiketler") or [])
+        ana, urun.get("fiyat") or m.get("fiyat") or 4,
+        etiketler=urun.get("etiketler") or [], alt_kategoriler=[alt] if alt else None,
+        gorunurluk=m.get("cults_gorunurluk") or None)
     urunler.json_yaz(f, {"url": url, "magaza": ad, "tarih": datetime.now().isoformat(timespec="seconds")})
     log(f"Cults3D'de yayında: {url}")
     return url

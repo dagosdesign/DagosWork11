@@ -77,7 +77,14 @@ def _tip(t):
 def sema(kullanici, anahtar):
     _arg_onbellek.clear()
     _arguman_adlari(kullanici, anahtar)
-    return {"mutasyonlar": _arg_onbellek.get("_mutasyonlar"),
+    enumlar = {}
+    for ad in ("CreationVisibilityEnum", "CurrencyEnum"):
+        try:
+            d = sorgu(kullanici, anahtar, '{ __type(name: "%s") { enumValues { name description } } }' % ad)
+            enumlar[ad] = [(e["name"], e.get("description")) for e in (d.get("__type") or {}).get("enumValues") or []]
+        except CultsHata:
+            pass
+    return {"mutasyonlar": _arg_onbellek.get("_mutasyonlar"), "enumlar": enumlar,
             "createCreation": {a["name"]: _tip(a["type"]) for a in _arg_onbellek.get("_detay") or []}}
 
 
@@ -101,7 +108,7 @@ class Enum:
 
 
 def creation_olustur(kullanici, anahtar, ad, aciklama, gorsel_linkleri, dosya_linkleri,
-                     kategori_id, fiyat, etiketler=None, alt_kategoriler=None):
+                     kategori_id, fiyat, etiketler=None, alt_kategoriler=None, gorunurluk=None):
     if not dosya_linkleri:
         raise CultsHata("Cults3D için klasörde STL / 3MF / ZIP dosyası olmalı.")
     if not kategori_id:
@@ -116,6 +123,8 @@ def creation_olustur(kullanici, anahtar, ad, aciklama, gorsel_linkleri, dosya_li
         arg["subCategoryIds"] = alt_kategoriler
     if etiketler:
         arg["tagNames"] = etiketler[:20]
+    if gorunurluk:
+        arg["visibility"] = Enum(gorunurluk)
     if izinli:
         arg = {k: v for k, v in arg.items() if k in izinli}
     govde = ", ".join(f"{k}: {_gql(v)}" for k, v in arg.items())
