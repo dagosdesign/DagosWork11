@@ -243,9 +243,17 @@ def tiktok_metni(urun, magaza):
     return f"{kisa} ✨ Digital STL + 3MF file for 3D printing. Link in bio 🔗\n\n" + " ".join(hs[:10])
 
 
+_video_kilidi = threading.Lock()   # sunucu bellegi icin ayni anda tek video
+
+
 def tiktok_video(k, magaza):
+    with _video_kilidi:
+        return _tiktok_video(k, magaza)
+
+
+def _tiktok_video(k, magaza):
     """TikTok/Reels icin 1080x1920 MP4: urun gorselleri arka arkaya (yumusak gecisli), sonda baslikli kapak."""
-    import subprocess, tempfile
+    import subprocess
     import imageio_ffmpeg
     from etiket import kare
     k = Path(k)
@@ -253,35 +261,38 @@ def tiktok_video(k, magaza):
     if not kapak:
         return None
     hedef = k / "_tiktok.mp4"
-    resimler = urunler.gorseller(k)[:6]
+    resimler = urunler.gorseller(k)[:5]
     kaynaklar = [kapak] + resimler
     if hedef.exists() and all(hedef.stat().st_mtime >= Path(x).stat().st_mtime for x in kaynaklar):
         return hedef
     stil = magaza.get("etiket")
-    with tempfile.TemporaryDirectory() as td:
-        kareler = []
-        for i, g in enumerate(resimler):
-            et = urunler.etiketli_gorsel(g, stil) if stil else None
-            im = Image.open(et).convert("RGB") if et else kare(g)
-            p = Path(td) / f"k{i}.jpg"
-            _dikey_zemin(im, y=490).save(p, quality=90)
-            kareler.append((p, 2.2))
-        kareler.append((Path(kapak), 3.5))
-        gecis = 0.45
-        girdiler, filtre = [], []
-        for p, sure in kareler:
-            girdiler += ["-loop", "1", "-t", str(sure), "-i", str(p)]
-        for i in range(len(kareler)):
-            filtre.append(f"[{i}:v]scale=1080:1920,setsar=1,fps=30,format=yuv420p[v{i}]")
-        son, ofs = "v0", 0.0
-        for i in range(1, len(kareler)):
-            ofs += kareler[i - 1][1] - gecis
-            filtre.append(f"[{son}][v{i}]xfade=transition=fade:duration={gecis}:offset={ofs:.2f}[x{i}]")
-            son = f"x{i}"
-        gecici = Path(td) / "v.mp4"
-        komut = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", *girdiler, "-filter_complex", ";".join(filtre),
-                 "-map", f"[{son}]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(gecici)]
-        subprocess.run(komut, check=True, capture_output=True, timeout=240)
-        os.replace(gecici, hedef)
+    W, H, FPS, GECIS = 720, 1280, 30, 0.45
+    kareler = []
+    for g in resimler:
+        et = urunler.etiketli_gorsel(g, stil) if stil else None
+        im = Image.open(et).convert("RGB") if et else kare(g)
+        kareler.append((_dikey_zemin(im, y=490).resize((W, H), Image.LANCZOS), 2.2))
+    kareler.append((Image.open(kapak).convert("RGB").resize((W, H), Image.LANCZOS), 3.5))
+    gecici = hedef.with_name(f"_tmp_{os.getpid()}_{threading.get_ident()}.mp4")
+    komut = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+             "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+             "-x264-params", "threads=1:rc-lookahead=8:sync-lookahead=0", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(gecici)]
+    p = subprocess.Popen(komut, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for i, (im, sure) in enumerate(kareler):
+            sonraki = kareler[i + 1][0] if i + 1 < len(kareler) else None
+            n = int(sure * FPS); ng = int(GECIS * FPS) if sonraki is not None else 0
+            ham = im.tobytes()
+            for _ in range(n - ng):
+                p.stdin.write(ham)
+            for j in range(ng):  # yumusak gecis
+                p.stdin.write(Image.blend(im, sonraki, (j + 1) / (ng + 1)).tobytes())
+        p.stdin.close()
+        if p.wait(timeout=240) != 0:
+            raise RuntimeError("Video oluşturulamadı: " + p.stderr.read().decode(errors="ignore")[-300:])
+    except Exception:
+        p.kill()
+        gecici.unlink(missing_ok=True)
+        raise
+    os.replace(gecici, hedef)
     return hedef
