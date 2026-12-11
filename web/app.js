@@ -49,7 +49,7 @@ async function durumYukle() {
 
   $("#yanDurum").innerHTML =
     durumBilgi.magazalar.map(m => `<div class="satir"><span class="nokta ${m.bagli ? "ok" : ""}"></span>${esc(m.ad)}</div>`).join("") +
-    `<div class="satir"><span class="nokta ${durumBilgi.openai_var ? "ok" : ""}"></span>OpenAI</div>`;
+    (durumBilgi.openai_var ? `<div class="satir"><span class="nokta ok"></span>OpenAI</div>` : "");
 
   $("#callbackAdres").textContent = durumBilgi.callback || "";
   $("#openaiDurum").textContent = durumBilgi.openai_var ? `· kayıtlı (${durumBilgi.openai_anahtar})` : "· girilmemiş";
@@ -151,7 +151,7 @@ async function urunleriYukle() {
 }
 
 /* --- klasör okuma (sürükle-bırak ve klasör seç) --- */
-const UZANTI = /\.(jpe?g|png|gif|pdf)$/i, GORSEL = /\.(jpe?g|png|gif)$/i;
+const UZANTI = /\.(jpe?g|png|gif)$/i, GORSEL = /\.(jpe?g|png|gif)$/i;
 function girisDosyalari(entry, yol) {
   return new Promise(res => {
     if (entry.isFile) entry.file(f => res([{f, yol: yol + f.name}]), () => res([]));
@@ -192,7 +192,7 @@ async function gruplariGonder(gruplar) {
       const r = await fetch("/api/urun-ekle", {method: "POST", body: fd});
       const v = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(v.hata || `Hata ${r.status}`);
-      if (v.durum !== "tamam" && v.pdfler.length) secili.add(v.id);
+      if (v.durum !== "tamam") secili.add(v.id);
       tamam++;
     } catch (err) { bildir(`${g.ad}: ${err.message}`, true); }
   }
@@ -231,9 +231,8 @@ function urunKarti(u) {
   const rozet = [];
   if (u.durum === "tamam") rozet.push(`<span class="rozet ok">Etsy'de draft</span>`);
   else if (u.durum === "yukleniyor") rozet.push(`<span class="rozet isle">Yarıda kaldı</span>`);
-  rozet.push(u.pdfler.length ? `<span class="rozet ok">PDF ✓</span>` : `<span class="rozet kotu">PDF yok</span>`);
   rozet.push(`<span class="rozet ${u.gorsel_sayisi ? "ok" : "kotu"}">${u.gorsel_sayisi} görsel${u.gorsel_sayisi > 10 ? " (ilk 10)" : ""}</span>`);
-  rozet.push(u.baslik ? `<span class="rozet ok">Metin hazır</span>` : `<span class="rozet">Metin yok</span>`);
+  rozet.push(u.baslik ? `<span class="rozet ok">Başlık yazıldı</span>` : `<span class="rozet">Başlık: klasör adı</span>`);
   const ana = u.gorseller[0];
   const kilitli = u.durum === "tamam";
   const stil = seciliEtiket();
@@ -249,14 +248,14 @@ function urunKarti(u) {
     </div>
     <div class="govde">
       <div class="ust">
-        <div><div class="urun-ad">${esc(u.ad)}</div><div class="urun-yol">${u.pdfler.map(esc).join(", ") || "&nbsp;"}</div></div>
+        <div><div class="urun-ad">${esc(u.ad)}</div><div class="urun-yol">${u.gorsel_sayisi} görsel${u.gorsel_sayisi > 10 ? " · ilk 10'u yüklenir" : ""}</div></div>
         <div class="rozetler">${rozet.join("")}</div>
       </div>
       <label class="alan"><span>Başlık <em class="sayac ${bl > 140 ? "asim" : ""}" data-s="baslik">${bl} / 140</em></span>
-        <textarea rows="2" class="f-baslik" ${kilitli ? "readonly" : ""} placeholder="Boşsa yüklerken otomatik yazılır">${esc(u.baslik)}</textarea></label>
+        <textarea rows="2" class="f-baslik" ${kilitli ? "readonly" : ""} placeholder="Boş bırakırsan klasör adı başlık olur: ${esc(u.ad)}">${esc(u.baslik)}</textarea></label>
       <div class="satir2">
         <label class="alan"><span>Etiketler (virgülle) <em class="sayac ${tn > 13 ? "asim" : ""}" data-s="etiket">${tn} / 13</em></span>
-          <textarea rows="3" class="f-etiket" ${kilitli ? "readonly" : ""} placeholder="Boşsa otomatik yazılır">${esc(u.etiketler.join(", "))}</textarea></label>
+          <textarea rows="3" class="f-etiket" ${kilitli ? "readonly" : ""} placeholder="İsteğe bağlı, virgülle ayır (en fazla 13)">${esc(u.etiketler.join(", "))}</textarea></label>
         <label class="alan"><span>Fiyat $</span><input class="f-fiyat" type="number" step="0.01" value="${u.fiyat}" ${kilitli ? "readonly" : ""}></label>
         <label class="alan"><span>Adet</span><input class="f-adet" type="number" value="${u.adet}" ${kilitli ? "readonly" : ""}></label>
       </div>
@@ -266,7 +265,7 @@ function urunKarti(u) {
         <div class="durum" data-durum>${kilitli ? `Listing #${u.listing_id}` : ""}</div>
         <div class="dugmeler">
           ${u.duzenle ? `<a href="${esc(u.duzenle)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Etsy'de aç</button></a>` : ""}
-          ${kilitli ? "" : `<button class="ikincil kucuk" data-metin>${u.baslik ? "Metni yeniden yaz" : "Metin üret"}</button>`}
+          ${kilitli || !durumBilgi.openai_var ? "" : `<button class="ikincil kucuk" data-metin>${u.baslik ? "Metni yeniden yaz" : "Metin üret"}</button>`}
           <button class="tehlike kucuk" data-sil>Sil</button>
         </div>
       </div>
@@ -291,6 +290,7 @@ function ozetGuncelle() {
   $("#yukleBtn").textContent = secili.size ? `Seçilenleri yükle (${secili.size})` : "Seçilenleri yükle";
   $("#yukleBtn").disabled = !secili.size;
   $("#temizleBtn").classList.toggle("gizli", !yuklu);
+  $("#eksikMetinBtn").classList.toggle("gizli", !durumBilgi.openai_var);
 }
 function urunDegistir(yeni) {
   const i = urunler.findIndex(u => u.id === yeni.id);
@@ -390,7 +390,7 @@ $("#yukleBtn").onclick = async () => {
   if (!m) return bildir("Önce Mağazalar sayfasından bir mağaza ekle.", true);
   if (!m.bagli) return bildir(`${magaza} henüz Etsy'ye bağlı değil.`, true);
   const idler = urunler.filter(u => secili.has(u.id) && u.durum !== "tamam").map(u => u.id);
-  if (!confirm(`${idler.length} ürün ${magaza} mağazasında DRAFT olarak açılacak. Devam?`)) return;
+  if (!confirm(`${idler.length} ürün ${magaza} mağazasında DRAFT olarak açılacak (sadece görseller, dosya yüklenmez). Devam?`)) return;
   try {
     const {is_id} = await api("/api/yukle", {magaza, idler});
     isIzle(is_id, idler.length);

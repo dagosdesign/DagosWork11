@@ -127,13 +127,15 @@ class EtsyMagaza:
         return bulunan[0]
 
     def draft_olustur(self, baslik, aciklama, fiyat, adet, etiketler, taxonomy_id):
-        return self._istek("POST", f"/shops/{self.shop_id}/listings", data={
+        veri_ = {
             "quantity": int(adet), "title": baslik, "description": aciklama,
             "price": f"{float(fiyat):.2f}", "who_made": "i_did", "when_made": "made_to_order",
             "taxonomy_id": taxonomy_id, "type": "download", "is_supply": "false",
             "should_auto_renew": "true" if self.m.get("otomatik_yenile", True) else "false",
-            "tags": ",".join(etiketler),
-        })
+        }
+        if etiketler:
+            veri_["tags"] = ",".join(etiketler)
+        return self._istek("POST", f"/shops/{self.shop_id}/listings", data=veri_)
 
     def gorsel_yukle(self, listing_id, yol, sira):
         with open(yol, "rb") as fh:

@@ -109,8 +109,6 @@ def urun_bilgisi(k, magaza_ayari=None):
         "duzenle": sonuc.get("duzenle"),
     }
     sorun = []
-    if not pdf:
-        sorun.append("Klasörde PDF yok")
     if bilgi["baslik"]:
         sorun += kontrol(bilgi)
     bilgi["sorunlar"] = sorun
@@ -138,8 +136,19 @@ def metin_uret(yol, ayar, magaza_ayari):
                        eski.get("adet", magaza_ayari.get("adet", 999)))
 
 
+def varsayilan_baslik(k):
+    """Baslik yazilmamissa klasor adindan Etsy'ye uygun bir baslik uretir."""
+    b = re.sub(r"\s+", " ", urun_adi(k)).strip()
+    for ch in "%:&+":
+        i = b.find(ch)
+        if i != -1:
+            b = b[:i + 1] + b[i + 1:].replace(ch, "")
+    return b[:140].strip()
+
+
 def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
-    """Tek urunu yukler. Yarida kalirsa kaldigi yerden devam eder."""
+    """Tek urunu Etsy'de draft olarak acar ve gorselleri yukler (dijital dosya yuklenmez).
+    Yarida kalirsa kaldigi yerden devam eder."""
     k = Path(yol)
     sonuc_f = k / SONUC_DOSYASI
     sonuc = json_oku(sonuc_f) or {}
@@ -148,14 +157,14 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
         return sonuc
 
     resim = gorseller(k)[:10]
-    dosya = pdfler(k)[:5]
-    if not dosya:
-        raise RuntimeError("Klasörde PDF yok.")
+    if not resim:
+        raise RuntimeError("Klasörde görsel yok.")
 
-    urun = json_oku(k / URUN_DOSYASI)
-    if not urun or not urun.get("baslik"):
-        log("Başlık ve etiketler yazılıyor...")
-        urun = metin_uret(yol, ayar, istemci.m)
+    urun = json_oku(k / URUN_DOSYASI) or {}
+    if not urun.get("baslik"):
+        urun = urun_kaydet(yol, varsayilan_baslik(k), urun.get("etiketler", []),
+                           urun.get("fiyat", istemci.m.get("fiyat", 4.0)), urun.get("adet", istemci.m.get("adet", 999)))
+        log(f"Başlık yazılmamış, klasör adı kullanıldı: {urun['baslik']}")
     s = kontrol(urun)
     if s:
         raise RuntimeError("; ".join(s))
@@ -163,8 +172,8 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
     if not sonuc.get("listing_id"):
         log("Draft listing açılıyor...")
         lst = istemci.draft_olustur(urun["baslik"], aciklama, urun["fiyat"], urun["adet"],
-                                    urun["etiketler"], taxonomy_id)
-        sonuc = {"listing_id": lst["listing_id"], "durum": "yukleniyor", "gorseller": [], "dosyalar": []}
+                                    urun.get("etiketler", []), taxonomy_id)
+        sonuc = {"listing_id": lst["listing_id"], "durum": "yukleniyor", "gorseller": []}
         json_yaz(sonuc_f, sonuc)
     lid = sonuc["listing_id"]
 
@@ -180,14 +189,6 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
                 log(f"{g.name} kare olmadığı için etiketsiz yüklendi.")
         istemci.gorsel_yukle(lid, gonderilen, i)
         sonuc["gorseller"].append(g.name)
-        json_yaz(sonuc_f, sonuc)
-
-    for i, d in enumerate(dosya, 1):
-        if d.name in sonuc["dosyalar"]:
-            continue
-        log(f"PDF yükleniyor: {d.name}")
-        istemci.dosya_yukle(lid, d, i)
-        sonuc["dosyalar"].append(d.name)
         json_yaz(sonuc_f, sonuc)
 
     sonuc.update({"durum": "tamam", "tarih": datetime.now().isoformat(timespec="seconds"),
