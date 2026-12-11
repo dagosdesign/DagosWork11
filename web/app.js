@@ -224,7 +224,7 @@ function grupla(liste) {
   for (const {f, yol} of liste) {
     if (!UZANTI.test(f.name)) continue;
     const parca = yol.split("/"); parca.pop();
-    const anahtar = parca.join("/") || "(tek dosyalar)";
+    const anahtar = parca.join("/") || ("tek:" + (GORSEL.test(f.name) ? f.name : "(dosyalar)"));
     if (!gruplar.has(anahtar)) gruplar.set(anahtar, {ad: parca[parca.length - 1] || f.name.replace(/\.[^.]+$/, ""), dosyalar: []});
     gruplar.get(anahtar).dosyalar.push(f);
   }
@@ -262,6 +262,12 @@ birak.addEventListener("drop", async e => {
   gruplariGonder(grupla(liste));
 });
 $("#klasorSecBtn").onclick = () => $("#klasorInput").click();
+$("#gorselSecBtn").onclick = () => $("#gorselInput").click();
+$("#gorselInput").onchange = e => {
+  const liste = [...e.target.files].map(f => ({f, yol: f.name}));
+  e.target.value = "";
+  gruplariGonder(grupla(liste));
+};
 $("#klasorInput").onchange = e => {
   const liste = [...e.target.files].map(f => ({f, yol: f.webkitRelativePath || f.name}));
   e.target.value = "";
@@ -287,7 +293,7 @@ function urunKarti(u) {
   const rozet = [];
   if (u.durum === "tamam") rozet.push(`<span class="rozet ok">Etsy'de draft</span>`);
   else if (u.durum === "yukleniyor") rozet.push(`<span class="rozet isle">Yarıda kaldı</span>`);
-  for (const [t, ad] of [["gonderi", "Instagram"], ["hikaye", "Hikâye"], ["pinterest", "Pinterest"]]) {
+  for (const [t, ad] of [["gonderi", "Instagram"], ["hikaye", "Hikâye"], ["pinterest", "Pinterest"], ["tiktok", "TikTok"]]) {
     const d = (u.instagram || {})[t] || {};
     if (d.paylasildi) rozet.push(`<span class="rozet ok">${ad} paylaşıldı</span>`);
     else if (d.hazir) rozet.push(`<span class="rozet isle">${ad} sırada</span>`);
@@ -344,8 +350,8 @@ function urunleriCiz() {
   const bek = bekleyenler(), isl = islenenler();
   $("#urunler").innerHTML = bek.map(urunKarti).join("");
   $("#birak").classList.toggle("kucuk", bek.length > 0);
-  $("#birakBaslik").textContent = bek.length ? "Başka ürün klasörü ekle" : "Ürün klasörünü buraya sürükle";
-  $("#hedefPanel").classList.toggle("gizli", !bek.length);
+  $("#birakBaslik").textContent = bek.length ? "Başka klasör ya da görsel ekle" : "Ürün klasörünü ya da görselleri buraya sürükle";
+  $("#gonderBar").classList.toggle("gizli", !bek.length);
   $("#yuklenenAc").textContent = isl.length ? `${yuklenenAcik ? "▾" : "▸"} Yüklenmiş ürünler (${isl.length})` : "";
   $("#temizleBtn").classList.toggle("gizli", !yuklenenAcik || !isl.some(u => u.durum === "tamam"));
   $("#yuklenenler").classList.toggle("gizli", !yuklenenAcik);
@@ -353,7 +359,7 @@ function urunleriCiz() {
   hedefGuncelle();
 }
 const CULTS_GOR = {DEACTIVATED: "kapalı açılır", SECRET: "gizli açılır", PUBLIC: "hemen yayında"};
-const HEDEF_ADI = {etsy: "Etsy", cults: "Cults3D", gonderi: "Instagram", hikaye: "Instagram hikâye", pinterest: "Pinterest"};
+const HEDEF_ADI = {etsy: "Etsy", cults: "Cults3D", gonderi: "Instagram", hikaye: "Instagram hikâye", pinterest: "Pinterest", tiktok: "TikTok"};
 function cultsHedefGuncelle() {
   const m = durumBilgi.magazalar.find(x => x.ad === $("#magazaSec").value) || {};
   const i = $("#hedefCults input"), acik = !!m.cults_bagli;
@@ -368,7 +374,7 @@ function pinHedefGuncelle() {
   const i = $("#hedefPin input"), acik = !!m.pinterest;
   i.disabled = !acik; if (!acik) i.checked = false;
   $("#hedefPin").classList.toggle("kapali", !acik);
-  $("#pinNot").textContent = acik ? `${m.pinterest} hesabında dikey pin + Etsy linki, uygun panoya pinlenir (ürün Etsy'de yayında olmalı)`
+  $("#pinNot").textContent = acik ? `${m.pinterest} hesabında dikey pin, uygun panoya pinlenir (Etsy'de yayındaysa ürün linki, değilse mağaza linki)`
     : "Bu mağaza için Pinterest bağlı değil.";
 }
 function hedefGuncelle() {
@@ -376,7 +382,8 @@ function hedefGuncelle() {
   const h = seciliHedefler(), n = bekleyenler().length;
   $("#yukleBtn").disabled = !h.length || !n;
   $("#yukleBtn").textContent = n ? `Gönder (${n} ürün)` : "Gönder";
-  $("#hedefNot").textContent = h.length ? h.map(x => HEDEF_ADI[x]).join(" · ") : "En az bir yer seç.";
+  $("#hedefNot").textContent = h.length ? "Seçili: " + h.map(x => HEDEF_ADI[x]).join(" · ") : "En az bir yer seç.";
+  $("#gonderNot").textContent = h.length ? `${n} ürün → ${h.map(x => HEDEF_ADI[x]).join(", ")}` : "Yukarıdan en az bir yer seç.";
 }
 (() => {
   let kayitli; try { kayitli = JSON.parse(localStorage.getItem("hedefler") || '["etsy"]'); } catch { kayitli = ["etsy"]; }
@@ -484,9 +491,9 @@ $("#yukleBtn").onclick = async () => {
     const dosyasiz = liste.filter(u => !(u.modeller || []).length);
     if (dosyasiz.length) return bildir(`Cults3D için STL/3MF dosyası yok: ${dosyasiz.map(u => u.ad).join(", ")}`, true);
   }
-  if (hedefler.includes("etsy") || hedefler.includes("gonderi")) {
+  if (hedefler.includes("etsy")) {
     const eksik = liste.filter(u => !u.baslik || u.etiketler.length < 5);
-    if (eksik.length) return bildir(`Önce başlık ve etiket yazılmalı: ${eksik.map(u => u.ad).join(", ")}`, true);
+    if (eksik.length) return bildir(`Etsy için önce başlık ve etiket yazılmalı: ${eksik.map(u => u.ad).join(", ")}`, true);
   }
   const satir = [];
   if (hedefler.includes("etsy")) satir.push(`Etsy'de ${magaza} mağazasında DRAFT olarak açılacak (dosya yüklenmez).`);
@@ -494,6 +501,7 @@ $("#yukleBtn").onclick = async () => {
     ? `Cults3D'de ${m.cults_kullanici} hesabında görseller ve model dosyalarıyla HEMEN YAYINLANACAK.`
     : `Cults3D'de ${m.cults_kullanici} hesabında ${m.cults_gorunurluk === "SECRET" ? "gizli" : "kapalı (taslak gibi)"} olarak oluşturulacak.`);
   const ig = hedefler.filter(h => ["gonderi", "hikaye", "pinterest"].includes(h)).map(h => HEDEF_ADI[h]);
+  if (hedefler.includes("tiktok")) satir.push("TikTok videosu hazırlanacak (Sosyal Medya sayfasından indirip paylaşırsın).");
   if (ig.length) satir.push(`${ig.join(", ")} paylaşım sırasına eklenecek; bu seçim onayın sayılır, Claude'a “sırayı paylaş” yazman yeterli.`);
   if (!await onayla(`${idler.length} ürün: ${satir.join(" ")}`, "Gönder")) return;
   try {
@@ -504,7 +512,7 @@ $("#yukleBtn").onclick = async () => {
 
 function isIzle(id, toplam, hedefler = ["etsy"]) {
   $("#isPanel").classList.remove("gizli");
-  $("#isBaslik").textContent = hedefler.includes("etsy") ? "Etsy'ye yükleniyor" : hedefler.includes("cults") ? "Cults3D'ye yükleniyor" : "Paylaşım sırasına ekleniyor";
+  $("#isBaslik").textContent = hedefler.includes("etsy") ? "Etsy'ye yükleniyor" : hedefler.includes("cults") ? "Cults3D'ye yükleniyor" : "Hazırlanıyor";
   $("#yukleBtn").disabled = true;
   const t = setInterval(async () => {
     let j;
@@ -554,9 +562,10 @@ async function igYukle() {
   } catch (err) { bildir(err.message, true); }
 }
 function igTarih(t) { return esc((t || "").slice(0, 16).replace("T", " ")); }
-function igDurumRozet(d) {
+function igDurumRozet(d, elle) {
+  d = d || {};
   if (d.paylasildi) return `<span class="rozet ok">Paylaşıldı · ${igTarih(d.paylasildi)}</span>`;
-  if (d.hazir) return `<span class="rozet isle">Paylaşım sırasında</span>`;
+  if (d.hazir) return `<span class="rozet isle">${elle ? "Video hazır · elle paylaş" : "Paylaşım sırasında"}</span>`;
   return `<span class="rozet">Taslak</span>`;
 }
 function igDurumDugme(tur, d) {
@@ -599,20 +608,39 @@ function igKart(g) {
             <a href="${dikey}&indir=1"><button class="ikincil kucuk">Hikâye görselini indir</button></a>
           </div>
         </div>
+        <div class="ig-tur">
+          <div class="ig-tur-ust"><b>Pinterest</b>${igDurumRozet(g.pinterest)}</div>
+          <p class="ig-not"><b>${esc(g.pin.baslik)}</b><br>${esc(g.pin.aciklama)}</p>
+          <p class="ig-not">Dikey pin (1080×1620) + ürünün Etsy linki. Panoyu Claude seçer. Ürün Etsy'de yayında değilse mağaza linki kullanılır.</p>
+          <div class="dugmeler">${igDurumDugme("pinterest", g.pinterest)}</div>
+        </div>
+        <div class="ig-tur">
+          <div class="ig-tur-ust"><b>TikTok</b>${igDurumRozet(g.tiktok, true)}</div>
+          <label class="alan"><span>Açıklama</span><textarea rows="4" class="tt-metin" readonly>${esc(g.tiktok_metin)}</textarea></label>
+          <p class="ig-not">TikTok otomatik paylaşıma izin vermiyor: videoyu indirip telefondan paylaş, sonra "Paylaştım" de. Video ilk açılışta birkaç saniyede hazırlanır.</p>
+          <div class="dugmeler">
+            <a href="/api/instagram/tiktok/${g.id}?magaza=${magaza}&v=${v}" target="_blank"><button class="ikincil kucuk">Videoyu aç</button></a>
+            <a href="/api/instagram/tiktok/${g.id}?magaza=${magaza}&v=${v}&indir=1"><button class="ikincil kucuk">Videoyu indir</button></a>
+            <button class="ikincil kucuk" data-ttkopyala>Açıklamayı kopyala</button>
+            ${g.tiktok.paylasildi ? `<button class="ikincil kucuk" data-igdurum="tiktok" data-alan="paylasildi" data-deger="0">Paylaşılmadı yap</button>`
+              : `<button class="kucuk" data-igdurum="tiktok" data-alan="paylasildi" data-deger="1">Paylaştım</button>`}
+          </div>
+        </div>
       </div>
     </div>
   </article>`;
 }
-function igSirada(g) { return ["gonderi", "hikaye"].some(t => g[t] && g[t].hazir && !g[t].paylasildi); }
+function igSirada(g) { return ["gonderi", "hikaye", "pinterest", "tiktok"].some(t => g[t] && g[t].hazir && !g[t].paylasildi); }
 function igCiz() {
   const liste = igGonderiler.filter(g => igFiltre === "sirada" ? igSirada(g)
     : igFiltre === "paylasildi" ? (g.gonderi.paylasildi || g.hikaye.paylasildi) : !g.gonderi.paylasildi);
   const sg = igGonderiler.filter(g => g.gonderi.hazir && !g.gonderi.paylasildi).length;
   const sh = igGonderiler.filter(g => g.hikaye.hazir && !g.hikaye.paylasildi).length;
-  $("#igKuyruk").innerHTML = sg + sh
-    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye var.</b> Paylaşmak için sohbette Claude'a <q>sırayı paylaş</q> yaz; sıraya eklemen onay sayılır.`
+  const sp = igGonderiler.filter(g => g.pinterest.hazir && !g.pinterest.paylasildi).length;
+  $("#igKuyruk").innerHTML = sg + sh + sp
+    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye, ${sp} pin var.</b> Paylaşmak için sohbette Claude'a <q>sırayı paylaş</q> yaz; sıraya eklemen onay sayılır.`
     : `Paylaşmak istediğin gönderi ya da hikâyeyi <b>Paylaşım sırasına ekle</b>. Sonra sohbette Claude'a <q>sırayı paylaş</q> yaz.`;
-  $("#igKuyruk").classList.toggle("dolu", !!(sg + sh));
+  $("#igKuyruk").classList.toggle("dolu", !!(sg + sh + sp));
   const bosMetin = !igGonderiler.length ? "Bu mağazada Etsy'ye yüklenmiş ürün yok. Önce Ürün Yükle sayfasından draft aç."
     : igFiltre === "sirada" ? "Paylaşım sırasında bir şey yok." : igFiltre === "paylasildi" ? "Henüz paylaşılan gönderi yok." : "Paylaşılmayı bekleyen gönderi yok.";
   $("#igListe").innerHTML = liste.length ? liste.map(igKart).join("") : `<div class="bos"><div class="bos-isaret">◇</div><p>${bosMetin}</p></div>`;
@@ -645,6 +673,10 @@ $("#igListe").addEventListener("click", async e => {
     if (!await onayla("Açıklama ürünün başlığı ve etiketlerinden yeniden oluşturulsun mu? Yaptığın düzenlemeler silinir.", "Yeniden oluştur")) return;
     try { igGuncelle(await api("/api/instagram/sifirla", {id, magaza}), id); } catch (err) { bildir(err.message, true); }
   }
+  if (e.target.hasAttribute("data-ttkopyala")) {
+    try { await navigator.clipboard.writeText(kart.querySelector(".tt-metin").value); bildir("TikTok açıklaması kopyalandı."); }
+    catch { bildir("Kopyalanamadı, metni elle seç.", true); }
+  }
   const dg = e.target.closest("[data-igdurum]");
   if (dg) {
     const tur = dg.dataset.igdurum, alan = dg.dataset.alan, deger = dg.dataset.deger === "1";
@@ -654,7 +686,7 @@ $("#igListe").addEventListener("click", async e => {
     try {
       const r = await api("/api/instagram/durum", {id, magaza, tur, [alan]: deger});
       igGuncelle(r, id);
-      if (alan === "hazir") bildir(deger ? (tur === "gonderi" ? "Gönderi" : "Hikâye") + " paylaşım sırasına eklendi." : "Sıradan çıkarıldı.");
+      if (alan === "hazir") bildir(deger ? ({gonderi: "Gönderi", hikaye: "Hikâye", pinterest: "Pin", tiktok: "TikTok"}[tur]) + " paylaşım sırasına eklendi." : "Sıradan çıkarıldı.");
     } catch (err) { bildir(err.message, true); }
   }
 });

@@ -15,13 +15,12 @@
   <nav>
     <a href="#yukle" data-sayfa="yukle"><span class="no">01</span>Ürün Yükle</a>
     <a href="#magazalar" data-sayfa="magazalar"><span class="no">02</span>Mağazalar</a>
-    <a href="#instagram" data-sayfa="instagram"><span class="no">03</span>Instagram</a>
+    <a href="#instagram" data-sayfa="instagram"><span class="no">03</span>Sosyal Medya</a>
     <a href="#ayarlar" data-sayfa="ayarlar"><span class="no">04</span>Ayarlar</a>
     <div class="nav-baslik">Yakında</div>
     <span class="pasif"><span class="no">05</span>Mağaza Denetimi</span>
     <span class="pasif"><span class="no">06</span>Satış Paneli</span>
     <span class="pasif"><span class="no">07</span>Görsel Üretimi</span>
-    <span class="pasif"><span class="no">08</span>Pinterest</span>
   </nav>
   <div class="yan-alt"><div id="yanDurum"></div><a class="cikis" href="/cikis">Çıkış yap</a></div>
 </aside>
@@ -37,30 +36,37 @@
       <label class="alan dar"><span>Mağaza</span><select id="magazaSec"></select></label>
     </header>
 
-    <div id="urunler" class="urunler"></div>
-
-    <div id="birak" class="birak">
-      <div class="bos-isaret">◇</div>
-      <b id="birakBaslik">Ürün klasörünü buraya sürükle</b>
-      <span>Tek ürün klasörü ya da içinde birçok ürün olan ana klasör. Görseller ve STL / 3MF / ZIP dosyaları alınır; model dosyaları sadece Cults3D'ye gider.</span>
-      <button class="ikincil" id="klasorSecBtn" type="button">Klasör seç</button>
-      <input type="file" id="klasorInput" webkitdirectory directory multiple hidden>
-    </div>
-    <div id="aktarim" class="aktarim gizli"><div class="cubuk"><div id="aktarimCubuk"></div></div><span id="aktarimMetin"></span></div>
-
-    <div id="hedefPanel" class="kart hedef-panel gizli">
+    <div id="hedefPanel" class="kart hedef-panel">
       <h2>Nereye gönderilsin?</h2>
       <div class="hedefler">
         <label class="hedef"><input type="checkbox" value="etsy"><span><b>Etsy</b><em>Draft olarak açılır, dosyayı sen eklersin</em></span></label>
-        <label class="hedef"><input type="checkbox" value="gonderi"><span><b>Instagram</b><em>Kare gönderi + açıklama, paylaşım sırasına girer</em></span></label>
-        <label class="hedef"><input type="checkbox" value="hikaye"><span><b>Instagram hikâye</b><em>Dikey hikâye görseli, paylaşım sırasına girer</em></span></label>
-        <label class="hedef" id="hedefCults"><input type="checkbox" value="cults"><span><b>Cults3D</b><em id="cultsNot">Görseller ve STL/3MF dosyalarıyla hemen yayınlanır</em></span></label>
-        <label class="hedef" id="hedefPin"><input type="checkbox" value="pinterest"><span><b>Pinterest</b><em id="pinNot">Dikey pin + Etsy linki, uygun panoya pinlenir</em></span></label>
+        <label class="hedef" id="hedefCults"><input type="checkbox" value="cults"><span><b>Cults3D</b><em id="cultsNot">Görseller ve STL/3MF dosyalarıyla</em></span></label>
+        <label class="hedef"><input type="checkbox" value="gonderi"><span><b>Instagram</b><em>Kare gönderi + açıklama</em></span></label>
+        <label class="hedef"><input type="checkbox" value="hikaye"><span><b>Instagram hikâye</b><em>Dikey hikâye görseli</em></span></label>
+        <label class="hedef" id="hedefPin"><input type="checkbox" value="pinterest"><span><b>Pinterest</b><em id="pinNot">Dikey pin + Etsy linki</em></span></label>
+        <label class="hedef"><input type="checkbox" value="tiktok"><span><b>TikTok</b><em>Dikey video + açıklama hazırlanır, indirip telefondan paylaşırsın</em></span></label>
       </div>
-      <div class="hedef-alt">
-        <span id="hedefNot"></span>
-        <button id="yukleBtn">Gönder</button>
+      <p class="ince" id="hedefNot"></p>
+    </div>
+
+    <div id="birak" class="birak">
+      <div class="bos-isaret">◇</div>
+      <b id="birakBaslik">Ürün klasörünü ya da görselleri buraya sürükle</b>
+      <span>Klasör = bir ürün (içinde birçok ürün klasörü olan ana klasör de olur). Tek tek seçilen her görsel ayrı bir ürün olur. STL / 3MF / ZIP dosyaları sadece Cults3D'ye gider.</span>
+      <div class="birak-dugmeler">
+        <button class="ikincil" id="klasorSecBtn" type="button">Klasör seç</button>
+        <button class="ikincil" id="gorselSecBtn" type="button">Görsel seç</button>
       </div>
+      <input type="file" id="klasorInput" webkitdirectory directory multiple hidden>
+      <input type="file" id="gorselInput" accept="image/*" multiple hidden>
+    </div>
+    <div id="aktarim" class="aktarim gizli"><div class="cubuk"><div id="aktarimCubuk"></div></div><span id="aktarimMetin"></span></div>
+
+    <div id="urunler" class="urunler"></div>
+
+    <div id="gonderBar" class="gonder-bar gizli">
+      <span id="gonderNot"></span>
+      <button id="yukleBtn">Gönder</button>
     </div>
 
     <div class="yuklenenler-bas">

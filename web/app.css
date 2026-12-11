@@ -162,7 +162,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .urun.yalin .sec{display:none}
 .hedef-panel{margin-top:18px}
 .hedef-panel h2{margin:0 0 14px}
-.hedefler{display:grid;gap:8px}
+.hedefler{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
 .hedef{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--cizgi);border-radius:10px;cursor:pointer;transition:.15s}
 .hedef:hover{border-color:var(--cizgi2)}
 .hedef:has(input:checked){border-color:rgba(207,174,110,.55);background:rgba(207,174,110,.06)}
@@ -230,3 +230,12 @@ button.tehlike-dolu:hover{background:#e78e7c;border-color:#e78e7c}
 .cults-satir{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px}
 .cults-kat{flex:1;min-width:240px;margin:0}
 .hedef.kapali{opacity:.5;cursor:default}
+
+.hedef-panel{margin:0 0 16px}
+.hedef-panel .ince{margin:12px 2px 0;font-size:12.5px;color:var(--soluk)}
+.birak-dugmeler{display:flex;gap:10px;margin-top:10px}
+.birak.kucuk .birak-dugmeler{margin:0 0 0 auto}
+.birak.kucuk button{margin:0}
+.gonder-bar{position:sticky;bottom:12px;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:16px;
+  padding:14px 18px;border:1px solid rgba(207,174,110,.45);border-radius:12px;background:rgba(14,12,10,.94);backdrop-filter:blur(6px)}
+#gonderNot{font-size:13px;color:var(--fildisi)}

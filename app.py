@@ -486,7 +486,36 @@ def _imzaci():
 def genel_link(uid, magaza, tur="gonderi"):
     """Instagram'in gorseli cekebilmesi icin sifresiz ama tahmin edilemez link."""
     veri_ = [uid, magaza] if tur == "gonderi" else [uid, magaza, tur]
-    return f"{etsy_api.BASE_URL}/paylas/{_imzaci().dumps(veri_)}.jpg"
+    uzanti = "mp4" if tur == "tiktok" else "jpg"
+    return f"{etsy_api.BASE_URL}/paylas/{_imzaci().dumps(veri_)}.{uzanti}"
+
+
+@app.get("/paylas/<jeton>.mp4")
+def paylas_video(jeton):
+    try:
+        uid, ad, *tur = _imzaci().loads(jeton)
+        k = urun_klasoru(uid); m = veri.magaza(ad)
+    except (BadSignature, KeyError, ValueError, TypeError):
+        return "", 404
+    p = instagram.tiktok_video(k, m)
+    return send_file(p, mimetype="video/mp4", conditional=True) if p else ("", 404)
+
+
+@app.get("/api/instagram/tiktok/<uid>")
+def instagram_tiktok(uid):
+    try:
+        k = urun_klasoru(uid); m = veri.magaza(request.args.get("magaza", ""))
+    except KeyError:
+        return "", 404
+    try:
+        p = instagram.tiktok_video(k, m)
+    except Exception as e:
+        return hata(e)
+    if not p:
+        return "", 404
+    adi = re.sub(r"[^A-Za-z0-9 _-]", "", urunler.urun_adi(k)).strip() or uid
+    return send_file(p, mimetype="video/mp4", conditional=True, as_attachment=request.args.get("indir") == "1",
+                     download_name=f"{adi} - TikTok.mp4")
 
 
 @app.get("/paylas/<jeton>.jpg")
@@ -712,13 +741,18 @@ def instagram_kuyruk():
                 oge = {"id": u["id"], "ad": u["ad"], "magaza": ad, "hesap": m.get("instagram") or "",
                        "tur": tur, "hazir": g[tur]["hazir"], "gorsel": genel_link(u["id"], ad, tur),
                        "metin": g["metin"] if tur == "gonderi" else None}
+                urun_ad = {**urun, "_ad": u["ad"]}
                 if tur == "pinterest":
-                    baslik, aciklama = instagram.pin_metni(urun, m)
+                    baslik, aciklama = instagram.pin_metni(urun_ad, m)
                     lid = u.get("listing_id")
+                    dukkan = m.get("shop_adi")
                     oge.update(hesap=m.get("pinterest") or "", baslik=baslik, metin=aciklama,
                                etiketler=urun.get("etiketler") or [],
                                link=f"https://www.etsy.com/listing/{lid}" if lid else None,
+                               magaza_linki=f"https://www.etsy.com/shop/{dukkan}" if dukkan else None,
                                etsy_durum=_etsy_durumu(ad, lid))
+                if tur == "tiktok":
+                    oge.update(metin=instagram.tiktok_metni(urun_ad, m), elle=True)
                 sonuc.append(oge)
     sonuc.sort(key=lambda x: x["hazir"])
     return jsonify({"kuyruk": sonuc})
@@ -747,8 +781,9 @@ def yukle():
     return jsonify({"is_id": is_id})
 
 
-HEDEFLER = ("etsy", "cults", "gonderi", "hikaye", "pinterest")
-IG_AD = {"gonderi": "Instagram gönderisi", "hikaye": "Instagram hikâyesi", "pinterest": "Pinterest pini"}
+HEDEFLER = ("etsy", "cults", "gonderi", "hikaye", "pinterest", "tiktok")
+IG_AD = {"gonderi": "Instagram gönderisi", "hikaye": "Instagram hikâyesi", "pinterest": "Pinterest pini",
+         "tiktok": "TikTok videosu"}
 
 
 def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):
@@ -800,6 +835,12 @@ def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):
             except Exception as e:
                 traceback.print_exc(); hatalar.append(f"Cults3D: {e}"); log(f"Cults3D HATA: {e}")
         for tur in ig_turleri:
+            if tur == "tiktok":
+                try:
+                    log("TikTok videosu hazırlanıyor...")
+                    instagram.tiktok_video(k, veri.magaza(ad))
+                except Exception as e:
+                    traceback.print_exc(); hatalar.append(f"TikTok videosu: {e}"); continue
             instagram.durum_degistir(k, tur, hazir=True, magaza=ad)
             log(f"{IG_AD[tur]} paylaşım sırasına eklendi")
         if hatalar:

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFilter
 import urunler
 from etiket import F
 
-TURLER = ("gonderi", "hikaye", "pinterest")   # pinterest de ayni sira mantigini kullanir
+TURLER = ("gonderi", "hikaye", "pinterest", "tiktok")   # pinterest de ayni sira mantigini kullanir
 
 DOSYA = "instagram.json"
 VARSAYILAN_HASHTAG = "#3dprinting #3dprint #stlfiles #3dprintable #3dmodel #3dprinted #bambulab #etsyshop"
@@ -40,7 +40,7 @@ def hashtagler(etiketler, magaza_hashtag):
 def taslak_metin(urun, magaza):
     kul = (magaza.get("instagram") or "").strip().lstrip("@")
     return SABLON.format(
-        baslik=_kisa_baslik(urun.get("baslik")),
+        baslik=_kisa_baslik(urun.get("baslik")) or urun.get("_ad", ""),
         kullanici=f" @{kul}" if kul else "",
         hashtagler=" ".join(hashtagler(urun.get("etiketler"), magaza.get("hashtag"))),
     )
@@ -50,9 +50,11 @@ def gonderi(k, magaza):
     k = Path(k)
     urun = urunler.json_oku(k / urunler.URUN_DOSYASI) or {}
     kayit = urunler.json_oku(k / DOSYA) or {}
-    metin = kayit.get("metin") or taslak_metin(urun, magaza)
+    metin = kayit.get("metin") or taslak_metin({**urun, "_ad": urunler.urun_adi(k)}, magaza)
     durum = {t: _durum(kayit, t) for t in TURLER}
     return {"metin": metin, "paylasildi": durum["gonderi"]["paylasildi"], **durum,
+            "tiktok_metin": kayit.get("tiktok_metin") or tiktok_metni({**urun, "_ad": urunler.urun_adi(k)}, magaza),
+            "pin": dict(zip(("baslik", "aciklama"), pin_metni({**urun, "_ad": urunler.urun_adi(k)}, magaza))),
             "karakter": len(metin), "hashtag": len(re.findall(r"#\w+", metin))}
 
 
@@ -140,6 +142,23 @@ def _sigdir(ciz, metin, font_bilgi, boy, genislik):
     return F(font_bilgi[0], boy, font_bilgi[1])
 
 
+def _dikey_zemin(im, W=1080, H=1920, boy=940, y=330):
+    """Dikey kare: bulanik arka plan + ortada yuvarlak koseli, golgeli kare urun gorseli."""
+    x = (W - boy) // 2
+    arka = im.resize((270, 270)).resize((H, H), Image.BILINEAR).filter(ImageFilter.GaussianBlur(28))
+    arka = arka.crop(((H - W) // 2, 0, (H - W) // 2 + W, H))
+    arka = Image.blend(arka, Image.new("RGB", (W, H), (12, 10, 8)), 0.38)
+    resim = im.resize((boy, boy), Image.LANCZOS)
+    maske = Image.new("L", (boy, boy), 0)
+    ImageDraw.Draw(maske).rounded_rectangle((0, 0, boy - 1, boy - 1), 36, fill=255)
+    golge = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(golge).rounded_rectangle((x + 6, y + 22, x + boy + 6, y + boy + 22), 40, fill=150)
+    golge = golge.filter(ImageFilter.GaussianBlur(26))
+    arka.paste(Image.new("RGB", (W, H), (0, 0, 0)), (0, 0), golge)
+    arka.paste(resim, (x, y), maske)
+    return arka
+
+
 def hikaye_gorsel(k, magaza, hap="LINK IN BIO  ·  ETSY", dosya="_hikaye.jpg"):
     """Instagram hikayesi icin 1080x1920 JPEG: bulanik arka plan, ortada etiketli urun gorseli, altta urun adi.
     Instagram arayuzunun kapattigi ust/alt ~250px'e yazi konmaz."""
@@ -157,20 +176,8 @@ def hikaye_gorsel(k, magaza, hap="LINK IN BIO  ·  ETSY", dosya="_hikaye.jpg"):
 
     im = Image.open(kare).convert("RGB")
     W, H = 1080, 1920
-    arka = im.resize((270, 270)).resize((H, H), Image.BILINEAR).filter(ImageFilter.GaussianBlur(28))
-    arka = arka.crop(((H - W) // 2, 0, (H - W) // 2 + W, H))
-    arka = Image.blend(arka, Image.new("RGB", (W, H), (12, 10, 8)), 0.38)
-
-    # urun gorseli: yuvarlak koseli, golgeli
     boy, x, y = 940, 70, 330
-    resim = im.resize((boy, boy), Image.LANCZOS)
-    maske = Image.new("L", (boy, boy), 0)
-    ImageDraw.Draw(maske).rounded_rectangle((0, 0, boy - 1, boy - 1), 36, fill=255)
-    golge = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(golge).rounded_rectangle((x + 6, y + 22, x + boy + 6, y + boy + 22), 40, fill=150)
-    golge = golge.filter(ImageFilter.GaussianBlur(26))
-    arka.paste(Image.new("RGB", (W, H), (0, 0, 0)), (0, 0), golge)
-    arka.paste(resim, (x, y), maske)
+    arka = _dikey_zemin(im, y=y)
 
     ciz = ImageDraw.Draw(arka)
     ad = _kisa_baslik(urun.get("baslik")) or urunler.urun_adi(k)
@@ -215,11 +222,66 @@ def pin_gorsel(k, magaza):
 
 def pin_metni(urun, magaza):
     """Pinterest basligi (<=100) ve aciklamasi (<=800)."""
-    baslik = (urun.get("baslik") or "").strip()
+    baslik = (urun.get("baslik") or urun.get("_ad") or "").strip()
     if len(baslik) > 100:
         baslik = baslik[:100].rsplit(",", 1)[0].strip()
     etiket = ", ".join((urun.get("etiketler") or [])[:8])
-    kisa = _kisa_baslik(urun.get("baslik"))
+    kisa = _kisa_baslik(urun.get("baslik")) or urun.get("_ad") or ""
     aciklama = (f"{kisa} – digital STL + 3MF file for 3D printing. Instant download on Etsy, "
                 f"print it at home with your own 3D printer. {etiket}").strip()
     return baslik[:100], aciklama[:800]
+
+
+def tiktok_metni(urun, magaza):
+    kisa = _kisa_baslik(urun.get("baslik")) or urun.get("_ad") or ""
+    etiket = ["#" + re.sub(r"[^a-z0-9]", "", t.lower()) for t in (urun.get("etiketler") or [])[:4]]
+    sabit = ["#3dprinting", "#3dprint", "#stlfiles", "#3dprintable", "#bambulab", "#etsyshop"]
+    hs = []
+    for h in etiket + sabit:
+        if len(h) > 2 and h not in hs:
+            hs.append(h)
+    return f"{kisa} ✨ Digital STL + 3MF file for 3D printing. Link in bio 🔗\n\n" + " ".join(hs[:10])
+
+
+def tiktok_video(k, magaza):
+    """TikTok/Reels icin 1080x1920 MP4: urun gorselleri arka arkaya (yumusak gecisli), sonda baslikli kapak."""
+    import subprocess, tempfile
+    import imageio_ffmpeg
+    from etiket import kare
+    k = Path(k)
+    kapak = hikaye_gorsel(k, magaza)
+    if not kapak:
+        return None
+    hedef = k / "_tiktok.mp4"
+    resimler = urunler.gorseller(k)[:6]
+    kaynaklar = [kapak] + resimler
+    if hedef.exists() and all(hedef.stat().st_mtime >= Path(x).stat().st_mtime for x in kaynaklar):
+        return hedef
+    stil = magaza.get("etiket")
+    with tempfile.TemporaryDirectory() as td:
+        kareler = []
+        for i, g in enumerate(resimler):
+            et = urunler.etiketli_gorsel(g, stil) if stil else None
+            im = Image.open(et).convert("RGB") if et else kare(g)
+            p = Path(td) / f"k{i}.jpg"
+            _dikey_zemin(im, y=490).save(p, quality=90)
+            kareler.append((p, 2.2))
+        kareler.append((Path(kapak), 3.5))
+        gecis = 0.45
+        girdiler, filtre = [], []
+        for p, sure in kareler:
+            girdiler += ["-loop", "1", "-t", str(sure), "-i", str(p)]
+        for i in range(len(kareler)):
+            filtre.append(f"[{i}:v]scale=1080:1920,setsar=1,fps=30,format=yuv420p[v{i}]")
+        son, ofs = "v0", 0.0
+        for i in range(1, len(kareler)):
+            ofs += kareler[i - 1][1] - gecis
+            filtre.append(f"[{son}][v{i}]xfade=transition=fade:duration={gecis}:offset={ofs:.2f}[x{i}]")
+            son = f"x{i}"
+        gecici = Path(td) / "v.mp4"
+        komut = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", *girdiler, "-filter_complex", ";".join(filtre),
+                 "-map", f"[{son}]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(gecici)]
+        subprocess.run(komut, check=True, capture_output=True, timeout=240)
+        os.replace(gecici, hedef)
+    return hedef
