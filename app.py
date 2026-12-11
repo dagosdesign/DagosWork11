@@ -397,7 +397,7 @@ def instagram_listesi():
         if u["durum"] != "tamam" or (u.get("magaza") and u["magaza"] != ad):
             continue
         k = veri.URUN_KOK / u["id"]
-        sonuc.append({**u, **instagram.gonderi(k, m), "genel_link": genel_link(u["id"], ad)})
+        sonuc.append({**u, **instagram.gonderi(k, m)})
     return jsonify({"gonderiler": sonuc, "instagram": m.get("instagram") or ""})
 
 
@@ -443,20 +443,72 @@ def _imzaci():
     return URLSafeSerializer(app.config["SECRET_KEY"], salt="instagram-gorsel")
 
 
-def genel_link(uid, magaza):
+def genel_link(uid, magaza, tur="gonderi"):
     """Instagram'in gorseli cekebilmesi icin sifresiz ama tahmin edilemez link."""
-    return f"{etsy_api.BASE_URL}/paylas/{_imzaci().dumps([uid, magaza])}.jpg"
+    veri_ = [uid, magaza] if tur == "gonderi" else [uid, magaza, tur]
+    return f"{etsy_api.BASE_URL}/paylas/{_imzaci().dumps(veri_)}.jpg"
 
 
 @app.get("/paylas/<jeton>.jpg")
 def paylas_gorsel(jeton):
     try:
-        uid, ad = _imzaci().loads(jeton)
+        uid, ad, *tur = _imzaci().loads(jeton)
         k = urun_klasoru(uid); m = veri.magaza(ad)
     except (BadSignature, KeyError, ValueError, TypeError):
         return "", 404
-    p = instagram.gorsel(k, m)
+    p = instagram.hikaye_gorsel(k, m) if tur == ["hikaye"] else instagram.gorsel(k, m)
     return send_file(p, mimetype="image/jpeg") if p else ("", 404)
+
+
+@app.get("/api/instagram/hikaye/<uid>")
+def instagram_hikaye(uid):
+    try:
+        k = urun_klasoru(uid); m = veri.magaza(request.args.get("magaza", ""))
+    except KeyError:
+        return "", 404
+    p = instagram.hikaye_gorsel(k, m)
+    if not p:
+        return "", 404
+    adi = re.sub(r"[^A-Za-z0-9 _-]", "", urunler.urun_adi(k)).strip() or uid
+    return send_file(p, mimetype="image/jpeg", as_attachment=request.args.get("indir") == "1",
+                     download_name=f"{adi} - Hikaye.jpg")
+
+
+@app.post("/api/instagram/durum")
+def instagram_durum():
+    """Gonderi/hikaye icin 'paylasima hazir' ya da 'paylasildi' isareti."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id")); m = veri.magaza(d.get("magaza"))
+        instagram.durum_degistir(k, d.get("tur"), hazir=d.get("hazir"), paylasildi=d.get("paylasildi"),
+                                 media_id=d.get("media_id"), magaza=d.get("magaza"))
+    except (KeyError, ValueError) as e:
+        return hata(e, 400)
+    return jsonify(instagram.gonderi(k, m))
+
+
+@app.get("/api/instagram/kuyruk")
+def instagram_kuyruk():
+    """Tum magazalarda 'paylasima hazir' isaretlenmis ama henuz paylasilmamis gonderi/hikayeler."""
+    magazalar = veri.oku()["magazalar"]
+    sonuc = []
+    for u in tum_urunler():
+        if u["durum"] != "tamam":
+            continue
+        k = veri.URUN_KOK / u["id"]
+        kayit = urunler.json_oku(k / instagram.DOSYA) or {}
+        ad = kayit.get("magaza") or u.get("magaza")
+        if ad not in magazalar:
+            continue
+        m = veri.magaza(ad)
+        g = instagram.gonderi(k, m)
+        for tur in instagram.TURLER:
+            if g[tur]["hazir"] and not g[tur]["paylasildi"]:
+                sonuc.append({"id": u["id"], "ad": u["ad"], "magaza": ad, "hesap": m.get("instagram") or "",
+                              "tur": tur, "hazir": g[tur]["hazir"], "gorsel": genel_link(u["id"], ad, tur),
+                              "metin": g["metin"] if tur == "gonderi" else None})
+    sonuc.sort(key=lambda x: x["hazir"])
+    return jsonify({"kuyruk": sonuc})
 
 
 # ---------------------------------------------------------------- yukleme isi

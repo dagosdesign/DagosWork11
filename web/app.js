@@ -496,37 +496,69 @@ async function igYukle() {
     igCiz();
   } catch (err) { bildir(err.message, true); }
 }
+function igTarih(t) { return esc((t || "").slice(0, 16).replace("T", " ")); }
+function igDurumRozet(d) {
+  if (d.paylasildi) return `<span class="rozet ok">Paylaşıldı · ${igTarih(d.paylasildi)}</span>`;
+  if (d.hazir) return `<span class="rozet isle">Paylaşım sırasında</span>`;
+  return `<span class="rozet">Taslak</span>`;
+}
+function igDurumDugme(tur, d) {
+  if (d.paylasildi) return `<button class="ikincil kucuk" data-igdurum="${tur}" data-alan="paylasildi" data-deger="0">Paylaşılmadı yap</button>`;
+  if (d.hazir) return `<button class="ikincil kucuk" data-igdurum="${tur}" data-alan="hazir" data-deger="0">Sıradan çıkar</button>
+    <button class="ikincil kucuk" data-igdurum="${tur}" data-alan="paylasildi" data-deger="1">Elle paylaştım</button>`;
+  return `<button class="kucuk" data-igdurum="${tur}" data-alan="hazir" data-deger="1">Paylaşım sırasına ekle</button>`;
+}
 function igKart(g) {
   const magaza = encodeURIComponent($("#igMagaza").value);
-  const src = `/api/instagram/gorsel/${g.id}?magaza=${magaza}&v=${encodeURIComponent(g.gorseller[0] || "")}`;
+  const v = encodeURIComponent((g.gorseller[0] || "") + (g.baslik || ""));
+  const kare = `/api/instagram/gorsel/${g.id}?magaza=${magaza}&v=${v}`;
+  const dikey = `/api/instagram/hikaye/${g.id}?magaza=${magaza}&v=${v}`;
   const kAsim = g.karakter > 2200, hAsim = g.hashtag > 30;
   return `<article class="urun ig" data-id="${g.id}">
     <div></div>
-    <div class="medya"><img class="gorsel-ana" loading="lazy" src="${src}"></div>
+    <div class="ig-medyalar">
+      <figure><a href="${kare}" target="_blank"><img loading="lazy" class="ig-kare" src="${kare}"></a><figcaption>Gönderi · 1080×1080</figcaption></figure>
+      <figure><a href="${dikey}" target="_blank"><img loading="lazy" class="ig-dikey" src="${dikey}"></a><figcaption>Hikâye · 1080×1920</figcaption></figure>
+    </div>
     <div class="govde">
       <div class="ust">
         <div><div class="urun-ad">${esc(g.ad)}</div><div class="urun-yol">Etsy listing #${g.listing_id}</div></div>
-        <div class="rozetler">${g.paylasildi ? `<span class="rozet ok">Paylaşıldı · ${esc(g.paylasildi.replace("T", " "))}</span>` : `<span class="rozet">Paylaşılmadı</span>`}</div>
       </div>
-      <label class="alan"><span>Açıklama <em class="sayac ${kAsim ? "asim" : ""}" data-igs>${g.karakter} / 2200 · ${g.hashtag} / 30 hashtag</em></span>
-        <textarea rows="9" class="ig-metin">${esc(g.metin)}</textarea></label>
-      <div class="alt">
-        <div class="dugmeler">
-          <button class="ikincil kucuk" data-igkopyala>Metni kopyala</button>
-          <a href="${src}&indir=1"><button class="ikincil kucuk">Görseli indir</button></a>
-          <button class="ikincil kucuk" data-igsifirla>Metni yeniden oluştur</button>
+      <div class="ig-turler">
+        <div class="ig-tur">
+          <div class="ig-tur-ust"><b>Gönderi</b>${igDurumRozet(g.gonderi)}</div>
+          <label class="alan"><span>Açıklama <em class="sayac ${kAsim || hAsim ? "asim" : ""}" data-igs>${g.karakter} / 2200 · ${g.hashtag} / 30 hashtag</em></span>
+            <textarea rows="9" class="ig-metin">${esc(g.metin)}</textarea></label>
+          <div class="dugmeler">${igDurumDugme("gonderi", g.gonderi)}
+            <button class="ikincil kucuk" data-igkopyala>Metni kopyala</button>
+            <a href="${kare}&indir=1"><button class="ikincil kucuk">Görseli indir</button></a>
+            <button class="ikincil kucuk" data-igsifirla>Metni yeniden oluştur</button>
+          </div>
         </div>
-        <div class="dugmeler">
-          <button class="kucuk ${g.paylasildi ? "ikincil" : ""}" data-igpaylasildi="${g.paylasildi ? 0 : 1}">${g.paylasildi ? "Paylaşılmadı yap" : "Paylaşıldı olarak işaretle"}</button>
+        <div class="ig-tur">
+          <div class="ig-tur-ust"><b>Hikâye</b>${igDurumRozet(g.hikaye)}</div>
+          <p class="ig-not">Dikey görsel otomatik hazırlanır: bulanık arka plan, ortada etiketli ürün, altta ürün adı ve “Link in bio”. Hikâyede açıklama ve link sticker'ı kullanılamaz.</p>
+          <div class="dugmeler">${igDurumDugme("hikaye", g.hikaye)}
+            <a href="${dikey}&indir=1"><button class="ikincil kucuk">Hikâye görselini indir</button></a>
+          </div>
         </div>
       </div>
     </div>
   </article>`;
 }
+function igSirada(g) { return ["gonderi", "hikaye"].some(t => g[t] && g[t].hazir && !g[t].paylasildi); }
 function igCiz() {
-  const liste = igGonderiler.filter(g => igFiltre === "paylasildi" ? g.paylasildi : !g.paylasildi);
-  $("#igListe").innerHTML = liste.length ? liste.map(igKart).join("")
-    : `<div class="bos"><div class="bos-isaret">◇</div><p>${igGonderiler.length ? (igFiltre === "paylasildi" ? "Henüz paylaşılan gönderi yok." : "Paylaşılmayı bekleyen gönderi yok.") : "Bu mağazada Etsy'ye yüklenmiş ürün yok. Önce Ürün Yükle sayfasından draft aç."}</p></div>`;
+  const liste = igGonderiler.filter(g => igFiltre === "sirada" ? igSirada(g)
+    : igFiltre === "paylasildi" ? (g.gonderi.paylasildi || g.hikaye.paylasildi) : !g.gonderi.paylasildi);
+  const sg = igGonderiler.filter(g => g.gonderi.hazir && !g.gonderi.paylasildi).length;
+  const sh = igGonderiler.filter(g => g.hikaye.hazir && !g.hikaye.paylasildi).length;
+  $("#igKuyruk").innerHTML = sg + sh
+    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye var.</b> Paylaşmak için sohbette Claude'a <q>Instagram sırasını paylaş</q> yaz. Önce sana gösterip onay alır, sonra paylaşır.`
+    : `Paylaşmak istediğin gönderi ya da hikâyeyi <b>Paylaşım sırasına ekle</b>. Sonra sohbette Claude'a <q>Instagram sırasını paylaş</q> yaz.`;
+  $("#igKuyruk").classList.toggle("dolu", !!(sg + sh));
+  const bosMetin = !igGonderiler.length ? "Bu mağazada Etsy'ye yüklenmiş ürün yok. Önce Ürün Yükle sayfasından draft aç."
+    : igFiltre === "sirada" ? "Paylaşım sırasında bir şey yok." : igFiltre === "paylasildi" ? "Henüz paylaşılan gönderi yok." : "Paylaşılmayı bekleyen gönderi yok.";
+  $("#igListe").innerHTML = liste.length ? liste.map(igKart).join("") : `<div class="bos"><div class="bos-isaret">◇</div><p>${bosMetin}</p></div>`;
 }
 function igGuncelle(r, id) {
   const i = igGonderiler.findIndex(g => g.id === id);
@@ -556,9 +588,17 @@ $("#igListe").addEventListener("click", async e => {
     if (!await onayla("Açıklama ürünün başlığı ve etiketlerinden yeniden oluşturulsun mu? Yaptığın düzenlemeler silinir.", "Yeniden oluştur")) return;
     try { igGuncelle(await api("/api/instagram/sifirla", {id, magaza}), id); } catch (err) { bildir(err.message, true); }
   }
-  if (e.target.dataset.igpaylasildi !== undefined) {
-    try { igGuncelle(await api("/api/instagram/kaydet", {id, magaza, paylasildi: e.target.dataset.igpaylasildi === "1"}), id); }
-    catch (err) { bildir(err.message, true); }
+  const dg = e.target.closest("[data-igdurum]");
+  if (dg) {
+    const tur = dg.dataset.igdurum, alan = dg.dataset.alan, deger = dg.dataset.deger === "1";
+    if (tur === "gonderi" && alan === "hazir" && deger) {  // son metni kaydet
+      try { await api("/api/instagram/kaydet", {id, magaza, metin: kart.querySelector(".ig-metin").value}); } catch {}
+    }
+    try {
+      const r = await api("/api/instagram/durum", {id, magaza, tur, [alan]: deger});
+      igGuncelle(r, id);
+      if (alan === "hazir") bildir(deger ? (tur === "gonderi" ? "Gönderi" : "Hikâye") + " paylaşım sırasına eklendi." : "Sıradan çıkarıldı.");
+    } catch (err) { bildir(err.message, true); }
   }
 });
 

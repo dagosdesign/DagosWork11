@@ -1,11 +1,15 @@
 """Instagram gonderi hazirligi: urun basina 1080x1080 gorsel, aciklama ve hashtag'ler."""
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 import urunler
+from etiket import F
+
+TURLER = ("gonderi", "hikaye")
 
 DOSYA = "instagram.json"
 VARSAYILAN_HASHTAG = "#3dprinting #3dprint #stlfiles #3dprintable #3dmodel #3dprinted #bambulab #etsyshop"
@@ -45,8 +49,43 @@ def gonderi(k, magaza):
     urun = urunler.json_oku(k / urunler.URUN_DOSYASI) or {}
     kayit = urunler.json_oku(k / DOSYA) or {}
     metin = kayit.get("metin") or taslak_metin(urun, magaza)
-    return {"metin": metin, "paylasildi": kayit.get("paylasildi"),
+    durum = {t: _durum(kayit, t) for t in TURLER}
+    return {"metin": metin, "paylasildi": durum["gonderi"]["paylasildi"], **durum,
             "karakter": len(metin), "hashtag": len(re.findall(r"#\w+", metin))}
+
+
+def _durum(kayit, tur):
+    d = dict(kayit.get(tur) or {})
+    if tur == "gonderi" and not d.get("paylasildi") and kayit.get("paylasildi"):
+        d["paylasildi"] = kayit["paylasildi"]  # eski kayitlar
+    return {"hazir": d.get("hazir"), "paylasildi": d.get("paylasildi"), "media_id": d.get("media_id")}
+
+
+def _simdi():
+    return datetime.now(ZoneInfo("Europe/Istanbul")).isoformat(timespec="minutes")
+
+
+def durum_degistir(k, tur, hazir=None, paylasildi=None, media_id=None, magaza=None):
+    """tur: gonderi | hikaye. hazir=True -> paylasim kuyrugunda; paylasildi=True -> yayinlandi."""
+    if tur not in TURLER:
+        raise ValueError("Tür gonderi ya da hikaye olmalı")
+    f = Path(k) / DOSYA
+    kayit = urunler.json_oku(f) or {}
+    d = _durum(kayit, tur)
+    if hazir is not None:
+        d["hazir"] = _simdi() if hazir else None
+    if paylasildi is not None:
+        d["paylasildi"] = _simdi() if paylasildi else None
+        d["media_id"] = media_id if paylasildi else None
+        if paylasildi:
+            d["hazir"] = None
+    kayit[tur] = d
+    if tur == "gonderi":
+        kayit.pop("paylasildi", None)
+    if magaza:
+        kayit["magaza"] = magaza
+    urunler.json_yaz(f, kayit)
+    return kayit
 
 
 def kaydet(k, metin=None, paylasildi=None):
@@ -54,9 +93,9 @@ def kaydet(k, metin=None, paylasildi=None):
     kayit = urunler.json_oku(f) or {}
     if metin is not None:
         kayit["metin"] = metin[:2200]
-    if paylasildi is not None:
-        kayit["paylasildi"] = datetime.now().isoformat(timespec="minutes") if paylasildi else None
     urunler.json_yaz(f, kayit)
+    if paylasildi is not None:
+        return durum_degistir(k, "gonderi", paylasildi=paylasildi)
     return kayit
 
 
@@ -73,4 +112,80 @@ def gorsel(k, magaza):
         w, h = im.size; s = min(w, h)
         im = im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s)).resize((1080, 1080), Image.LANCZOS)
         im.save(hedef, "JPEG", quality=92)
+    return hedef
+
+
+HIKAYE_STIL = {
+    # magaza etiketi -> (yazi fontu, vurgu rengi, vurgu uzerindeki yazi rengi)
+    "3dgs": (("Montserrat.ttf", "ExtraBold"), ("Montserrat.ttf", "Medium"), (232, 93, 78), (255, 255, 255)),
+    "hudarus": (("Poppins-Bold.ttf", None), ("Poppins-Medium.ttf", None), (240, 128, 40), (255, 255, 255)),
+}
+
+
+def _sigdir(ciz, metin, font_bilgi, boy, genislik):
+    while boy > 30:
+        f = F(font_bilgi[0], boy, font_bilgi[1])
+        if ciz.textlength(metin, font=f) <= genislik:
+            return f
+        boy -= 4
+    return F(font_bilgi[0], boy, font_bilgi[1])
+
+
+def hikaye_gorsel(k, magaza):
+    """Instagram hikayesi icin 1080x1920 JPEG: bulanik arka plan, ortada etiketli urun gorseli, altta urun adi.
+    Instagram arayuzunun kapattigi ust/alt ~250px'e yazi konmaz."""
+    k = Path(k)
+    kare = gorsel(k, magaza)
+    if not kare:
+        return None
+    hedef = k / "_hikaye.jpg"
+    urun_f = k / urunler.URUN_DOSYASI
+    kaynaklar = [kare] + ([urun_f] if urun_f.exists() else [])
+    if hedef.exists() and all(hedef.stat().st_mtime >= Path(x).stat().st_mtime for x in kaynaklar):
+        return hedef
+    urun = urunler.json_oku(urun_f) or {}
+    baslik_f, alt_f, vurgu, vurgu_yazi = HIKAYE_STIL.get(magaza.get("etiket"), HIKAYE_STIL["3dgs"])
+
+    im = Image.open(kare).convert("RGB")
+    W, H = 1080, 1920
+    arka = im.resize((270, 270)).resize((H, H), Image.BILINEAR).filter(ImageFilter.GaussianBlur(28))
+    arka = arka.crop(((H - W) // 2, 0, (H - W) // 2 + W, H))
+    arka = Image.blend(arka, Image.new("RGB", (W, H), (12, 10, 8)), 0.38)
+
+    # urun gorseli: yuvarlak koseli, golgeli
+    boy, x, y = 940, 70, 330
+    resim = im.resize((boy, boy), Image.LANCZOS)
+    maske = Image.new("L", (boy, boy), 0)
+    ImageDraw.Draw(maske).rounded_rectangle((0, 0, boy - 1, boy - 1), 36, fill=255)
+    golge = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(golge).rounded_rectangle((x + 6, y + 22, x + boy + 6, y + boy + 22), 40, fill=150)
+    golge = golge.filter(ImageFilter.GaussianBlur(26))
+    arka.paste(Image.new("RGB", (W, H), (0, 0, 0)), (0, 0), golge)
+    arka.paste(resim, (x, y), maske)
+
+    ciz = ImageDraw.Draw(arka)
+    ad = _kisa_baslik(urun.get("baslik")) or urunler.urun_adi(k)
+    satirlar = [ad]
+    f_ad = _sigdir(ciz, ad, baslik_f, 76, W - 140)
+    if f_ad.size < 62 and " " in ad:  # iki satira bol
+        kel = ad.split()
+        en_iyi = min(range(1, len(kel)), key=lambda i: abs(len(" ".join(kel[:i])) - len(" ".join(kel[i:]))))
+        satirlar = [" ".join(kel[:en_iyi]), " ".join(kel[en_iyi:])]
+        uzun = max(satirlar, key=lambda t: ciz.textlength(t, font=F(baslik_f[0], 64, baslik_f[1])))
+        f_ad = _sigdir(ciz, uzun, baslik_f, 64, W - 140)
+    ty = y + boy + (60 if len(satirlar) > 1 else 70)
+    for i, satir in enumerate(satirlar):
+        ciz.text((W // 2, ty + i * int(f_ad.size * 1.15)), satir, font=f_ad, fill=(255, 255, 255), anchor="mt")
+    ty += int(f_ad.size * 1.15) * (len(satirlar) - 1)
+    f_alt = F(alt_f[0], 38, alt_f[1])
+    ciz.text((W // 2, ty + f_ad.size + 26), "Digital STL + 3MF file", font=f_alt, fill=(235, 230, 222), anchor="mt")
+
+    hap = "LINK IN BIO  ·  ETSY"
+    f_hap = F(baslik_f[0], 34, baslik_f[1])
+    hw = int(ciz.textlength(hap, font=f_hap)) + 80
+    hy = ty + f_ad.size + 26 + 38 + 44
+    ciz.rounded_rectangle(((W - hw) // 2, hy, (W + hw) // 2, hy + 74), 37, fill=vurgu)
+    ciz.text((W // 2, hy + 37), hap, font=f_hap, fill=vurgu_yazi, anchor="mm")
+
+    arka.save(hedef, "JPEG", quality=92)
     return hedef
