@@ -141,7 +141,17 @@ class EtsyMagaza:
                                files={"image": (Path(yol).name, fh)}, data={"rank": sira})
 
     def dosya_yukle(self, listing_id, yol, sira):
-        with open(yol, "rb") as fh:
-            return self._istek("POST", f"/shops/{self.shop_id}/listings/{listing_id}/files",
-                               files={"file": (Path(yol).name, fh)},
-                               data={"name": Path(yol).name, "rank": sira})
+        import mimetypes
+        ad = Path(yol).name
+        tur = mimetypes.guess_type(ad)[0] or "application/octet-stream"
+        son_hata = None
+        for bekle in (0, 4, 10):
+            time.sleep(bekle)
+            try:
+                with open(yol, "rb") as fh:
+                    return self._istek("POST", f"/shops/{self.shop_id}/listings/{listing_id}/files",
+                                       files={"file": (ad, fh, tur)},
+                                       data={"name": ad, "rank": sira})
+            except EtsyHata as e:
+                son_hata = e
+        raise son_hata

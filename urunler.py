@@ -19,8 +19,36 @@ def dogal_sira(p):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", p.name)]
 
 
+NUMARA = re.compile(r"^(\d+)(?:$|[\s._\-])")
+
+
+def gorsel_sirasi(f):
+    """Adi numarayla baslayan gorseller (1.png, 2 kapak.jpg) once, numara sirasiyla;
+    digerleri sonra, dogal ad sirasiyla."""
+    m = NUMARA.match(f.stem)
+    return (0, int(m.group(1)), []) if m else (1, 0, dogal_sira(f))
+
+
 def gorseller(k):
-    return sorted([f for f in k.iterdir() if f.is_file() and f.suffix.lower() in GORSEL_UZANTI], key=dogal_sira)
+    return sorted([f for f in Path(k).iterdir() if f.is_file() and f.suffix.lower() in GORSEL_UZANTI
+                   and not f.name.startswith("_")], key=gorsel_sirasi)
+
+
+def etiketli_gorsel(kaynak, stil):
+    """Gorselin etiketli kopyasini (_etiket_<stil>_<ad>.jpg) hazirlar. Kareye yakin degilse None."""
+    import etiket
+    kaynak = Path(kaynak)
+    if not stil or stil not in etiket.ETIKETLER or not etiket.kareye_yakin(kaynak):
+        return None
+    hedef = kaynak.parent / f"_etiket_{stil}_{kaynak.stem}.jpg"
+    if not hedef.exists() or hedef.stat().st_mtime < kaynak.stat().st_mtime:
+        etiket.etiketle(str(kaynak), stil, str(hedef))
+    return hedef
+
+
+def etiketli_ana_gorsel(k, stil):
+    resim = gorseller(Path(k))
+    return etiketli_gorsel(resim[0], stil) if resim else None
 
 
 def pdfler(k):
@@ -140,11 +168,17 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
         json_yaz(sonuc_f, sonuc)
     lid = sonuc["listing_id"]
 
+    stil = istemci.m.get("etiket") or ""
     for i, g in enumerate(resim, 1):
         if g.name in sonuc["gorseller"]:
             continue
         log(f"Görsel {i}/{len(resim)} yükleniyor...")
-        istemci.gorsel_yukle(lid, g, i)
+        gonderilen = g
+        if stil:
+            gonderilen = etiketli_gorsel(g, stil) or g
+            if gonderilen == g:
+                log(f"{g.name} kare olmadığı için etiketsiz yüklendi.")
+        istemci.gorsel_yukle(lid, gonderilen, i)
         sonuc["gorseller"].append(g.name)
         json_yaz(sonuc_f, sonuc)
 

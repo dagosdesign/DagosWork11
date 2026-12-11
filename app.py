@@ -117,6 +117,7 @@ def durum():
             "keystring": maskele(m["keystring"]), "secret_var": bool(m["shared_secret"]),
             "fiyat": m["fiyat"], "adet": m["adet"], "kategori": m["kategori"],
             "otomatik_yenile": m["otomatik_yenile"], "aciklama": m["aciklama"],
+            "etiket": m.get("etiket") or "",
         })
     return jsonify({"openai_var": bool(v.get("openai_api_key")),
                     "openai_anahtar": maskele(v.get("openai_api_key", "")),
@@ -148,6 +149,7 @@ def magaza_kaydet():
         "kategori": (d.get("kategori") or "3D Printer Files").strip(),
         "otomatik_yenile": bool(d.get("otomatik_yenile", True)),
         "aciklama": d.get("aciklama") or "",
+        "etiket": d.get("etiket") if d.get("etiket") in ("3dgs", "hudarus") else "",
     }
     if d.get("keystring"):
         alan["keystring"] = d["keystring"].strip()
@@ -291,6 +293,23 @@ def gorsel(uid, ad):
         return "", 404
     r = send_file(io.BytesIO(_kucuk(str(p), p.stat().st_mtime)), mimetype="image/jpeg")
     r.headers["Cache-Control"] = "private, max-age=86400"
+    return r
+
+
+@app.get("/api/etiket-onizleme/<uid>/<stil>")
+def etiket_onizleme(uid, stil):
+    try:
+        k = urun_klasoru(uid)
+        p = urunler.etiketli_ana_gorsel(k, stil)
+    except KeyError:
+        return "", 404
+    except Exception as e:
+        traceback.print_exc()
+        return hata(e, 500)
+    if not p:
+        return "", 404
+    r = send_file(io.BytesIO(_kucuk(str(p), p.stat().st_mtime)), mimetype="image/jpeg")
+    r.headers["Cache-Control"] = "no-cache"
     return r
 
 

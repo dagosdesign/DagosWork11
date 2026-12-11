@@ -3,3 +3,4 @@ gunicorn>=22.0
 requests>=2.31
 openai>=1.40
 pillow>=10.0
+numpy>=1.26

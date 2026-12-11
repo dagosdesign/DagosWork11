@@ -74,6 +74,7 @@ function magazalariCiz() {
         <dt>Fiyat</dt><dd>$${Number(m.fiyat).toFixed(2)}</dd>
         <dt>Adet</dt><dd>${m.adet}</dd>
         <dt>Kategori</dt><dd>${esc(m.kategori)}</dd>
+        <dt>Ana görsel etiketi</dt><dd>${{"3dgs": "Teknik kart (lacivert-mercan)", "hudarus": "Köşe hapları (turuncu)"}[m.etiket] || "Yok"}</dd>
         <dt>Keystring</dt><dd>${esc(m.keystring)}</dd>
       </dl>
       <div class="m-alt">
@@ -92,7 +93,7 @@ function magazaFormAc(m) {
   f.ad.readOnly = !!m;
   if (m) {
     f.ad.value = m.ad; f.kategori.value = m.kategori; f.fiyat.value = m.fiyat; f.adet.value = m.adet;
-    f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama;
+    f.otomatik_yenile.checked = m.otomatik_yenile; f.aciklama.value = m.aciklama; f.etiket.value = m.etiket || "";
   }
   f.keystring.placeholder = f.shared_secret.placeholder = m ? "Değiştirmeyeceksen boş bırak" : "";
   aciklamaSay();
@@ -119,7 +120,7 @@ $("#magazaForm").onsubmit = async e => {
   try {
     await api("/api/magaza", {
       ad: f.ad.value, kategori: f.kategori.value, keystring: f.keystring.value, shared_secret: f.shared_secret.value,
-      fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value,
+      fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value,
     });
     f.classList.add("gizli");
     bildir("Kaydedildi. Şimdi 'Etsy'ye bağla'ya bas.");
@@ -139,7 +140,8 @@ $("#ayarForm").onsubmit = async e => {
 
 /* ------------------------------------------------ ürünler */
 let filtre = "bekleyen";
-$("#magazaSec").onchange = e => localStorage.setItem("magaza", e.target.value);
+$("#magazaSec").onchange = e => { localStorage.setItem("magaza", e.target.value); urunleriCiz(); };
+const seciliEtiket = () => (durumBilgi.magazalar.find(m => m.ad === $("#magazaSec").value) || {}).etiket || "";
 
 async function urunleriYukle() {
   const r = await api("/api/urunler");
@@ -234,13 +236,16 @@ function urunKarti(u) {
   rozet.push(u.baslik ? `<span class="rozet ok">Metin hazır</span>` : `<span class="rozet">Metin yok</span>`);
   const ana = u.gorseller[0];
   const kilitli = u.durum === "tamam";
+  const stil = seciliEtiket();
+  const anaSrc = ana ? (stil && !kilitli ? `/api/etiket-onizleme/${u.id}/${stil}?v=${encodeURIComponent(ana)}` : gorselUrl(u, ana)) : "";
   return `
   <article class="urun ${secili.has(u.id) ? "secili" : ""} ${kilitli ? "tamam" : ""}" data-id="${u.id}">
     <label class="sec tik">${kilitli ? "" : `<input type="checkbox" class="secim" ${secili.has(u.id) ? "checked" : ""}>`}</label>
     <div class="medya">
-      ${ana ? `<img class="gorsel-ana" loading="lazy" src="${gorselUrl(u, ana)}">` : `<div class="gorsel-ana"></div>`}
+      ${ana ? `<img class="gorsel-ana" loading="lazy" src="${anaSrc}">` : `<div class="gorsel-ana"></div>`}
+      ${stil && !kilitli && ana ? `<div class="etiket-not">Tüm görseller Etsy'ye etiketli gider</div>` : ""}
       <div class="seri">${u.gorseller.slice(0, 6).map((g, i) =>
-        `<img loading="lazy" class="${i === 0 ? "on" : ""}" data-g="1" src="${gorselUrl(u, g)}">`).join("")}</div>
+        `<img loading="lazy" class="${i === 0 ? "on" : ""}" data-g="1" data-tam="${i === 0 ? anaSrc : gorselUrl(u, g)}" src="${gorselUrl(u, g)}">`).join("")}</div>
     </div>
     <div class="govde">
       <div class="ust">
@@ -332,7 +337,7 @@ $("#urunler").addEventListener("click", async e => {
   const id = kartId(e.target);
   if (e.target.dataset.g) {
     const kart = e.target.closest(".urun");
-    kart.querySelector(".gorsel-ana").src = e.target.src;
+    kart.querySelector(".gorsel-ana").src = e.target.dataset.tam || e.target.src;
     kart.querySelectorAll(".seri img").forEach(i => i.classList.toggle("on", i === e.target));
   }
   if (e.target.hasAttribute("data-metin")) metinUret(id, e.target);
