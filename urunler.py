@@ -34,15 +34,22 @@ def gorseller(k):
                    and not f.name.startswith("_")], key=gorsel_sirasi)
 
 
+def gorsel_numarasi(f):
+    m = NUMARA.match(Path(f).stem)
+    return int(m.group(1)) if m else None
+
+
 def etiketli_gorsel(kaynak, stil):
-    """Gorselin etiketli kopyasini (_etiket_<stil>_<ad>.jpg) hazirlar. Kareye yakin degilse None."""
+    """Sadece adi numarayla baslayan, kareye yakin gorseller etiketlenir. Digerleri icin None.
+    Etiketin kosesi gorsel numarasina gore doner (1: ilk kose, 2: ikinci kose ...)."""
     import etiket
     kaynak = Path(kaynak)
-    if not stil or stil not in etiket.ETIKETLER or not etiket.kareye_yakin(kaynak):
+    no = gorsel_numarasi(kaynak)
+    if not stil or stil not in etiket.ETIKETLER or no is None or not etiket.kareye_yakin(kaynak):
         return None
-    hedef = kaynak.parent / f"_etiket_{stil}_{kaynak.stem}.jpg"
+    hedef = kaynak.parent / f"_etiket_{stil}_{no}_{kaynak.stem}.jpg"
     if not hedef.exists() or hedef.stat().st_mtime < kaynak.stat().st_mtime:
-        etiket.etiketle(str(kaynak), stil, str(hedef))
+        etiket.etiketle(str(kaynak), stil, str(hedef), no - 1)
     return hedef
 
 
@@ -102,6 +109,7 @@ def urun_bilgisi(k, magaza_ayari=None):
     bilgi = {
         "id": k.name, "ad": urun_adi(k), "eklenme": (json_oku(k / META_DOSYASI) or {}).get("eklenme"),
         "gorseller": [g.name for g in resim[:10]], "gorsel_sayisi": len(resim),
+        "numarali": sum(1 for g in resim[:10] if gorsel_numarasi(g) is not None),
         "pdfler": [p.name for p in pdf],
         "baslik": urun.get("baslik", ""), "etiketler": urun.get("etiketler", []),
         "fiyat": urun.get("fiyat", m.get("fiyat", 4.0)), "adet": urun.get("adet", m.get("adet", 999)),
@@ -185,7 +193,7 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
         gonderilen = g
         if stil:
             gonderilen = etiketli_gorsel(g, stil) or g
-            if gonderilen == g:
+            if gonderilen == g and gorsel_numarasi(g) is not None:
                 log(f"{g.name} kare olmadığı için etiketsiz yüklendi.")
         istemci.gorsel_yukle(lid, gonderilen, i)
         sonuc["gorseller"].append(g.name)

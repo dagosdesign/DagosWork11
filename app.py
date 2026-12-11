@@ -312,8 +312,11 @@ def etiket_onizleme(uid, stil):
     except Exception as e:
         traceback.print_exc()
         return hata(e, 500)
-    if not p:
-        return "", 404
+    if not p:                                   # ana gorsel numarasizsa etiketsiz halini goster
+        resim = urunler.gorseller(k)
+        if not resim:
+            return "", 404
+        p = resim[0]
     r = send_file(io.BytesIO(_kucuk(str(p), p.stat().st_mtime)), mimetype="image/jpeg")
     r.headers["Cache-Control"] = "no-cache"
     return r

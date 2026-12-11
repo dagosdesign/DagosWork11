@@ -61,6 +61,12 @@ def kose_kutulari(w, h):
     return {"sag_ust": (xg, yu), "sol_ust": (xs, yu), "sag_alt": (xg, ya), "sol_alt": (xs, ya)}
 
 
+def dondur(liste, n):
+    """Kose sirasini n adim dondurur: her gorselde etiket baska koseden baslasin."""
+    n %= len(liste)
+    return tuple(liste[n:]) + tuple(liste[:n])
+
+
 def ilk_bos_kose(m, w, h, sira=("sag_ust", "sol_ust", "sag_alt", "sol_alt")):
     kk = kose_kutulari(w, h)
     for k in sira:
@@ -88,7 +94,7 @@ def golge_ekle(taban, sekil, bulanik=12, opak=60, kay=(0, 8)):
 
 
 # ---------------------------------------------------------------- 3Dgs Studio: teknik kart
-def dgs_etiketi(im):
+def dgs_etiketi(im, sira=0):
     zemin, vurgu, ust, ana = (255, 255, 255, 242), (18, 38, 74), (120, 130, 150), (18, 38, 74)
     serit, alt = (232, 93, 78), (232, 93, 78)
     f1, f2, f3 = F("Montserrat.ttf", 22, "Medium"), F("Montserrat.ttf", 52, "ExtraBold"), F("Montserrat.ttf", 23, "Bold")
@@ -96,7 +102,8 @@ def dgs_etiketi(im):
     W = int(max(olc.textlength("STL + 3MF", font=f2), genislik(olc, "DIGITAL DOWNLOAD", f3, 3),
                 genislik(olc, "FILE FORMAT", f1, 3)) + 92)
     H = 178
-    yer = ilk_bos_kose(guvenli_maske(model_maskesi(im)), W, H)
+    yer = ilk_bos_kose(guvenli_maske(model_maskesi(im)), W, H,
+                       dondur(("sag_ust", "sol_alt", "sol_ust", "sag_alt"), sira))
     if not yer:
         return im
     _, x, y = yer
@@ -128,7 +135,7 @@ def _hap(d, x, y, metin, f, zemin, yazi, ar, ikon, ph, cerceve=None):
     harf_aralikli(d, (x + pad + iw, y + (ph - f.size) / 2 - f.size * 0.12), metin, f, yazi, ar)
 
 
-def hudarus_etiketi(im):
+def hudarus_etiketi(im, sira=0):
     tur, krem, koyu = (232, 96, 52, 255), (255, 246, 236), (43, 30, 24)
     m = guvenli_maske(model_maskesi(im))
     d = ImageDraw.Draw(im)
@@ -137,7 +144,7 @@ def hudarus_etiketi(im):
     wb, hb = _hap_olc(d, "STL + 3MF", fa, 2, False, 78)
     wc, hc = _hap_olc(d, "NOT A PHYSICAL ITEM", fc, 2, False, 58)
     GW, GH = max(wa, wb), ha + 14 + hb
-    yerA = ilk_bos_kose(m, GW, GH, ("sol_ust", "sag_ust", "sol_alt", "sag_alt"))
+    yerA = ilk_bos_kose(m, GW, GH, dondur(("sol_ust", "sag_alt", "sag_ust", "sol_alt"), sira))
     if not yerA:
         return im
     kA, xA, yA = yerA
@@ -169,5 +176,5 @@ def kareye_yakin(src, tolerans=0.1):
     return abs(w / h - 1) <= tolerans
 
 
-def etiketle(src, stil, hedef):
-    ETIKETLER[stil](kare(src)).save(hedef, "JPEG", quality=93)
+def etiketle(src, stil, hedef, sira=0):
+    ETIKETLER[stil](kare(src), sira).save(hedef, "JPEG", quality=93)

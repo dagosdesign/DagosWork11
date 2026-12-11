@@ -265,7 +265,7 @@ function urunKarti(u) {
     <label class="sec tik">${kilitli ? "" : `<input type="checkbox" class="secim" ${secili.has(u.id) ? "checked" : ""}>`}</label>
     <div class="medya">
       ${ana ? `<img class="gorsel-ana" loading="lazy" src="${anaSrc}">` : `<div class="gorsel-ana"></div>`}
-      ${stil && !kilitli && ana ? `<div class="etiket-not">Tüm görseller Etsy'ye etiketli gider</div>` : ""}
+      ${stil && !kilitli && ana ? `<div class="etiket-not">${u.numarali ? `${u.numarali} numaralı görsel etiketli gider` : "Numaralı görsel yok, etiket basılmaz"}</div>` : ""}
       <div class="seri">${u.gorseller.slice(0, 6).map((g, i) =>
         `<img loading="lazy" class="${i === 0 ? "on" : ""}" data-g="1" data-tam="${i === 0 ? anaSrc : gorselUrl(u, g)}" src="${gorselUrl(u, g)}">`).join("")}</div>
     </div>
