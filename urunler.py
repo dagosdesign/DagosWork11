@@ -131,7 +131,7 @@ def urun_bilgisi(k, magaza_ayari=None):
     }
     ig = json_oku(k / "instagram.json") or {}
     bilgi["instagram"] = {t: {"hazir": (ig.get(t) or {}).get("hazir"), "paylasildi": (ig.get(t) or {}).get("paylasildi")}
-                          for t in ("gonderi", "hikaye")}
+                          for t in ("gonderi", "hikaye", "pinterest")}
     if ig.get("paylasildi") and not bilgi["instagram"]["gonderi"]["paylasildi"]:
         bilgi["instagram"]["gonderi"]["paylasildi"] = ig["paylasildi"]
     bilgi["ig_magaza"] = ig.get("magaza")

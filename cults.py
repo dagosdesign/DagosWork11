@@ -140,16 +140,26 @@ def creation_olustur(kullanici, anahtar, ad, aciklama, gorsel_linkleri, dosya_li
     return url
 
 
+def kendi_creation_bul(kullanici, anahtar, url=None, ad=None):
+    """Hesaptaki (kapali olanlar dahil) urunler arasinda slug ya da adla arar: {id, slug, name, url}."""
+    slug = (url or "").rstrip("/").split("/")[-1]
+    d = sorgu(kullanici, anahtar, "{ myself { creationsBatch(limit: 60) { results { id slug name(locale: EN) url(locale: EN) } } } }")
+    for c in ((d.get("myself") or {}).get("creationsBatch") or {}).get("results") or []:
+        if (slug and c.get("slug") == slug) or (ad and (c.get("name") or "").strip().lower() == ad.strip().lower()):
+            return c
+    return None
+
+
 def creation_adini_guncelle(kullanici, anahtar, url, ad):
     """Cults'taki urunun adini degistirir. url: createCreation'in dondurdugu link."""
-    slug = url.rstrip("/").split("/")[-1]
-    d = sorgu(kullanici, anahtar, "{ creation(slug: %s) { id } }" % _gql(slug))
-    cid = (d.get("creation") or {}).get("id")
+    c = kendi_creation_bul(kullanici, anahtar, url=url, ad=ad)
+    cid = (c or {}).get("id")
     if not cid:
-        raise CultsHata("Cults3D'de ürün bulunamadı: " + slug)
+        raise CultsHata("Cults3D'de ürün bulunamadı.")
     d = sorgu(kullanici, anahtar,
               "mutation { updateCreation(id: %s, locale: EN, name: %s) { errors } }" % (_gql(cid), _gql(ad[:250])))
     s = d.get("updateCreation") or {}
     if s.get("errors"):
         raise CultsHata("Cults3D: " + "; ".join(map(str, s["errors"]))[:500])
-    return cid
+    yeni = kendi_creation_bul(kullanici, anahtar, ad=ad) or c
+    return yeni.get("url") or url

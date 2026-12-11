@@ -55,7 +55,7 @@
         <label class="hedef"><input type="checkbox" value="gonderi"><span><b>Instagram</b><em>Kare gönderi + açıklama, paylaşım sırasına girer</em></span></label>
         <label class="hedef"><input type="checkbox" value="hikaye"><span><b>Instagram hikâye</b><em>Dikey hikâye görseli, paylaşım sırasına girer</em></span></label>
         <label class="hedef" id="hedefCults"><input type="checkbox" value="cults"><span><b>Cults3D</b><em id="cultsNot">Görseller ve STL/3MF dosyalarıyla hemen yayınlanır</em></span></label>
-        <label class="hedef yakinda"><input type="checkbox" value="pinterest" disabled><span><b>Pinterest</b><em>Yakında</em></span></label>
+        <label class="hedef" id="hedefPin"><input type="checkbox" value="pinterest"><span><b>Pinterest</b><em id="pinNot">Dikey pin + Etsy linki, uygun panoya pinlenir</em></span></label>
       </div>
       <div class="hedef-alt">
         <span id="hedefNot"></span>
@@ -107,6 +107,7 @@
         <label class="alan"><span>Instagram kullanıcı adı</span><input name="instagram" placeholder="3dgsstudio"></label>
         <label class="alan"><span>Sabit hashtag'ler (boşlukla)</span><input name="hashtag" placeholder="#3dprinting #stlfiles #3dprintable"></label>
       </div>
+      <label class="alan"><span>Pinterest hesabı (Windsor'da bağlı, boşsa Pinterest seçeneği kapalı)</span><input name="pinterest" autocomplete="off" placeholder="3dgsstudio"></label>
       <fieldset class="cults-alan">
         <legend>Cults3D</legend>
         <p class="ince">API anahtarını <a href="https://cults3d.com/en/api/keys" target="_blank" rel="noopener">cults3d.com/en/api/keys</a> sayfasından al. Kullanıcı adı, Cults3D profilindeki adın.</p>

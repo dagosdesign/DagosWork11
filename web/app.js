@@ -101,6 +101,7 @@ function magazalariCiz() {
         <dt>Adet</dt><dd>${m.adet}</dd>
         <dt>Kategori</dt><dd>${esc(m.kategori)}</dd>
         <dt>Instagram</dt><dd>${m.instagram ? "@" + esc(m.instagram) : "—"}</dd>
+        <dt>Pinterest</dt><dd>${m.pinterest ? esc(m.pinterest) : "—"}</dd>
         <dt>Cults3D</dt><dd>${m.cults_bagli ? esc(m.cults_kullanici) + " · " + esc(m.cults_kategori_adi || m.cults_kategori) + " · " + CULTS_GOR[m.cults_gorunurluk || "DEACTIVATED"] : (m.cults_kullanici ? "Kategori seçilmedi" : "—")}</dd>
         <dt>Kapanış görseli</dt><dd>${{"3dgs": "3Dgs", "hudarus": "Hudarus"}[m.kapanis] || "Yok"}</dd>
         <dt>Ana görsel etiketi</dt><dd>${{"3dgs": "Teknik kart (lacivert-mercan)", "hudarus": "Köşe hapları (turuncu)"}[m.etiket] || "Yok"}</dd>
@@ -126,6 +127,7 @@ function magazaFormAc(m) {
     f.cults_kullanici.value = m.cults_kullanici || "";
     f.cults_gorunurluk.value = m.cults_gorunurluk || "DEACTIVATED";
     f.cults_aciklama.value = m.cults_aciklama || "";
+    f.pinterest.value = m.pinterest || "";
   }
   f.cults_kategori.innerHTML = m && m.cults_kategori
     ? `<option value="${esc(m.cults_kategori)}">${esc(m.cults_kategori_adi || m.cults_kategori)}</option>` : `<option value="">Önce bağlan</option>`;
@@ -156,7 +158,7 @@ $("#magazaForm").onsubmit = async e => {
     await api("/api/magaza", {
       ad: f.ad.value, kategori: f.kategori.value, keystring: f.keystring.value, shared_secret: f.shared_secret.value,
       fiyat: f.fiyat.value, adet: f.adet.value, otomatik_yenile: f.otomatik_yenile.checked, aciklama: f.aciklama.value, etiket: f.etiket.value, kapanis: f.kapanis.value, instagram: f.instagram.value, hashtag: f.hashtag.value,
-      cults_kullanici: f.cults_kullanici.value, cults_gorunurluk: f.cults_gorunurluk.value, cults_aciklama: f.cults_aciklama.value, cults_anahtar: f.cults_anahtar.value, cults_kategori: f.cults_kategori.value,
+      cults_kullanici: f.cults_kullanici.value, cults_gorunurluk: f.cults_gorunurluk.value, cults_aciklama: f.cults_aciklama.value, pinterest: f.pinterest.value, cults_anahtar: f.cults_anahtar.value, cults_kategori: f.cults_kategori.value,
       cults_kategori_adi: f.cults_kategori.value ? f.cults_kategori.selectedOptions[0].textContent.trim() : "",
     });
     f.classList.add("gizli");
@@ -285,7 +287,7 @@ function urunKarti(u) {
   const rozet = [];
   if (u.durum === "tamam") rozet.push(`<span class="rozet ok">Etsy'de draft</span>`);
   else if (u.durum === "yukleniyor") rozet.push(`<span class="rozet isle">Yarıda kaldı</span>`);
-  for (const [t, ad] of [["gonderi", "Instagram"], ["hikaye", "Hikâye"]]) {
+  for (const [t, ad] of [["gonderi", "Instagram"], ["hikaye", "Hikâye"], ["pinterest", "Pinterest"]]) {
     const d = (u.instagram || {})[t] || {};
     if (d.paylasildi) rozet.push(`<span class="rozet ok">${ad} paylaşıldı</span>`);
     else if (d.hazir) rozet.push(`<span class="rozet isle">${ad} sırada</span>`);
@@ -351,7 +353,7 @@ function urunleriCiz() {
   hedefGuncelle();
 }
 const CULTS_GOR = {DEACTIVATED: "kapalı açılır", SECRET: "gizli açılır", PUBLIC: "hemen yayında"};
-const HEDEF_ADI = {etsy: "Etsy", cults: "Cults3D", gonderi: "Instagram", hikaye: "Instagram hikâye"};
+const HEDEF_ADI = {etsy: "Etsy", cults: "Cults3D", gonderi: "Instagram", hikaye: "Instagram hikâye", pinterest: "Pinterest"};
 function cultsHedefGuncelle() {
   const m = durumBilgi.magazalar.find(x => x.ad === $("#magazaSec").value) || {};
   const i = $("#hedefCults input"), acik = !!m.cults_bagli;
@@ -361,8 +363,16 @@ function cultsHedefGuncelle() {
     : "Bu mağaza için Cults3D bağlı değil. Mağazalar sayfasından kullanıcı adı, API anahtarı ve kategori gir.";
 }
 const seciliHedefler = () => [...document.querySelectorAll("#hedefPanel .hedef input:checked")].map(i => i.value);
+function pinHedefGuncelle() {
+  const m = durumBilgi.magazalar.find(x => x.ad === $("#magazaSec").value) || {};
+  const i = $("#hedefPin input"), acik = !!m.pinterest;
+  i.disabled = !acik; if (!acik) i.checked = false;
+  $("#hedefPin").classList.toggle("kapali", !acik);
+  $("#pinNot").textContent = acik ? `${m.pinterest} hesabında dikey pin + Etsy linki, uygun panoya pinlenir (ürün Etsy'de yayında olmalı)`
+    : "Bu mağaza için Pinterest bağlı değil.";
+}
 function hedefGuncelle() {
-  cultsHedefGuncelle();
+  cultsHedefGuncelle(); pinHedefGuncelle();
   const h = seciliHedefler(), n = bekleyenler().length;
   $("#yukleBtn").disabled = !h.length || !n;
   $("#yukleBtn").textContent = n ? `Gönder (${n} ürün)` : "Gönder";
@@ -483,8 +493,8 @@ $("#yukleBtn").onclick = async () => {
   if (hedefler.includes("cults")) satir.push(m.cults_gorunurluk === "PUBLIC"
     ? `Cults3D'de ${m.cults_kullanici} hesabında görseller ve model dosyalarıyla HEMEN YAYINLANACAK.`
     : `Cults3D'de ${m.cults_kullanici} hesabında ${m.cults_gorunurluk === "SECRET" ? "gizli" : "kapalı (taslak gibi)"} olarak oluşturulacak.`);
-  const ig = hedefler.filter(h => h === "gonderi" || h === "hikaye").map(h => HEDEF_ADI[h]);
-  if (ig.length) satir.push(`${ig.join(" ve ")} paylaşım sırasına eklenecek. Paylaşmadan önce Claude onayını alır.`);
+  const ig = hedefler.filter(h => ["gonderi", "hikaye", "pinterest"].includes(h)).map(h => HEDEF_ADI[h]);
+  if (ig.length) satir.push(`${ig.join(", ")} paylaşım sırasına eklenecek; bu seçim onayın sayılır, Claude'a “sırayı paylaş” yazman yeterli.`);
   if (!await onayla(`${idler.length} ürün: ${satir.join(" ")}`, "Gönder")) return;
   try {
     const {is_id} = await api("/api/yukle", {magaza, idler, hedefler});
@@ -512,7 +522,7 @@ function isIzle(id, toplam, hedefler = ["etsy"]) {
       clearInterval(t);
       $("#isBaslik").textContent = j.ozet.hata ? "Bitti, hatalar var" : "Tamamlandı";
       const igVar = (j.ozet.instagram || []).length;
-      bildir(`${j.ozet.tamam} ürün ${hedefler.includes("etsy") ? "draft olarak açıldı" : hedefler.includes("cults") ? "Cults3D'de oluşturuldu" : "hazırlandı"}${igVar ? ", Instagram sırasına eklendi. Paylaşmak için Claude'a “Instagram sırasını paylaş” yaz" : ""}${j.ozet.hata ? ` · ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
+      bildir(`${j.ozet.tamam} ürün ${hedefler.includes("etsy") ? "draft olarak açıldı" : hedefler.includes("cults") ? "Cults3D'de oluşturuldu" : "hazırlandı"}${igVar ? ", paylaşım sırasına eklendi. Claude'a “sırayı paylaş” yazman yeterli" : ""}${j.ozet.hata ? ` · ${j.ozet.hata} hata` : ""}.`, !!j.ozet.hata);
       const hatali = Object.entries(j.urunler).filter(([, u]) => u.durum === "hata");
       await urunleriYukle();
       for (const [uid, u] of hatali) {
@@ -600,8 +610,8 @@ function igCiz() {
   const sg = igGonderiler.filter(g => g.gonderi.hazir && !g.gonderi.paylasildi).length;
   const sh = igGonderiler.filter(g => g.hikaye.hazir && !g.hikaye.paylasildi).length;
   $("#igKuyruk").innerHTML = sg + sh
-    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye var.</b> Paylaşmak için sohbette Claude'a <q>Instagram sırasını paylaş</q> yaz. Önce sana gösterip onay alır, sonra paylaşır.`
-    : `Paylaşmak istediğin gönderi ya da hikâyeyi <b>Paylaşım sırasına ekle</b>. Sonra sohbette Claude'a <q>Instagram sırasını paylaş</q> yaz.`;
+    ? `<b>Paylaşım sırasında ${sg} gönderi, ${sh} hikâye var.</b> Paylaşmak için sohbette Claude'a <q>sırayı paylaş</q> yaz; sıraya eklemen onay sayılır.`
+    : `Paylaşmak istediğin gönderi ya da hikâyeyi <b>Paylaşım sırasına ekle</b>. Sonra sohbette Claude'a <q>sırayı paylaş</q> yaz.`;
   $("#igKuyruk").classList.toggle("dolu", !!(sg + sh));
   const bosMetin = !igGonderiler.length ? "Bu mağazada Etsy'ye yüklenmiş ürün yok. Önce Ürün Yükle sayfasından draft aç."
     : igFiltre === "sirada" ? "Paylaşım sırasında bir şey yok." : igFiltre === "paylasildi" ? "Henüz paylaşılan gönderi yok." : "Paylaşılmayı bekleyen gönderi yok.";

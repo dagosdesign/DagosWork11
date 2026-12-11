@@ -134,6 +134,7 @@ def durum():
             "cults_kategori": m.get("cults_kategori") or "", "cults_kategori_adi": m.get("cults_kategori_adi") or "",
             "cults_gorunurluk": m.get("cults_gorunurluk") or "DEACTIVATED",
             "cults_aciklama": m.get("cults_aciklama") or "",
+            "pinterest": m.get("pinterest") or "",
             "cults_bagli": bool(m.get("cults_kullanici") and m.get("cults_anahtar") and m.get("cults_kategori")),
         })
     return jsonify({"openai_var": bool(v.get("openai_api_key")),
@@ -174,6 +175,7 @@ def magaza_kaydet():
         "cults_kategori": str(d.get("cults_kategori") or "").strip()[:90],
         "cults_kategori_adi": (d.get("cults_kategori_adi") or "").strip()[:120],
         "cults_aciklama": (d.get("cults_aciklama") or "")[:10000],
+        "pinterest": (d.get("pinterest") or "").strip().lstrip("@")[:80],
         "cults_gorunurluk": d.get("cults_gorunurluk") if d.get("cults_gorunurluk") in ("PUBLIC", "SECRET", "DEACTIVATED") else "DEACTIVATED",
     }
     if d.get("cults_anahtar"):
@@ -494,7 +496,8 @@ def paylas_gorsel(jeton):
         k = urun_klasoru(uid); m = veri.magaza(ad)
     except (BadSignature, KeyError, ValueError, TypeError):
         return "", 404
-    p = instagram.hikaye_gorsel(k, m) if tur == ["hikaye"] else instagram.gorsel(k, m)
+    p = (instagram.hikaye_gorsel(k, m) if tur == ["hikaye"] else
+         instagram.pin_gorsel(k, m) if tur == ["pinterest"] else instagram.gorsel(k, m))
     return send_file(p, mimetype="image/jpeg") if p else ("", 404)
 
 
@@ -629,8 +632,13 @@ def cults_baslik():
             raise RuntimeError("Bu ürün Cults3D'de yok.")
         m = veri.magaza(cs.get("magaza"))
         ad = urunler.urun_adi(k)
-        cults.creation_adini_guncelle(m.get("cults_kullanici"), m.get("cults_anahtar"), cs["url"], ad)
-        return jsonify({"ad": ad})
+        c = cults.kendi_creation_bul(m.get("cults_kullanici"), m.get("cults_anahtar"), url=cs["url"], ad=ad)
+        if c and (c.get("name") or "").strip() == ad:
+            url = c.get("url") or cs["url"]
+        else:
+            url = cults.creation_adini_guncelle(m.get("cults_kullanici"), m.get("cults_anahtar"), cs["url"], ad)
+        urunler.json_yaz(k / urunler.CULTS_DOSYASI, {**cs, "url": url})
+        return jsonify({"ad": ad, "url": url})
     except Exception as e:
         return hata(e)
 
@@ -673,6 +681,16 @@ def instagram_durum():
     return jsonify(instagram.gonderi(k, m))
 
 
+def _etsy_durumu(ad, lid):
+    """Listing yayinda mi (active) yoksa draft mi? Pinterest linki ancak yayindayken calisir."""
+    if not lid:
+        return None
+    try:
+        return etsy_api.EtsyMagaza(ad).listing_oku(lid).get("state")
+    except Exception:
+        return None
+
+
 @app.get("/api/instagram/kuyruk")
 def instagram_kuyruk():
     """Tum magazalarda 'paylasima hazir' isaretlenmis ama henuz paylasilmamis gonderi/hikayeler."""
@@ -688,11 +706,20 @@ def instagram_kuyruk():
             continue
         m = veri.magaza(ad)
         g = instagram.gonderi(k, m)
+        urun = urunler.json_oku(k / urunler.URUN_DOSYASI) or {}
         for tur in instagram.TURLER:
             if g[tur]["hazir"] and not g[tur]["paylasildi"]:
-                sonuc.append({"id": u["id"], "ad": u["ad"], "magaza": ad, "hesap": m.get("instagram") or "",
-                              "tur": tur, "hazir": g[tur]["hazir"], "gorsel": genel_link(u["id"], ad, tur),
-                              "metin": g["metin"] if tur == "gonderi" else None})
+                oge = {"id": u["id"], "ad": u["ad"], "magaza": ad, "hesap": m.get("instagram") or "",
+                       "tur": tur, "hazir": g[tur]["hazir"], "gorsel": genel_link(u["id"], ad, tur),
+                       "metin": g["metin"] if tur == "gonderi" else None}
+                if tur == "pinterest":
+                    baslik, aciklama = instagram.pin_metni(urun, m)
+                    lid = u.get("listing_id")
+                    oge.update(hesap=m.get("pinterest") or "", baslik=baslik, metin=aciklama,
+                               etiketler=urun.get("etiketler") or [],
+                               link=f"https://www.etsy.com/listing/{lid}" if lid else None,
+                               etsy_durum=_etsy_durumu(ad, lid))
+                sonuc.append(oge)
     sonuc.sort(key=lambda x: x["hazir"])
     return jsonify({"kuyruk": sonuc})
 
@@ -720,8 +747,8 @@ def yukle():
     return jsonify({"is_id": is_id})
 
 
-HEDEFLER = ("etsy", "cults", "gonderi", "hikaye")
-IG_AD = {"gonderi": "Instagram gönderisi", "hikaye": "Instagram hikâyesi"}
+HEDEFLER = ("etsy", "cults", "gonderi", "hikaye", "pinterest")
+IG_AD = {"gonderi": "Instagram gönderisi", "hikaye": "Instagram hikâyesi", "pinterest": "Pinterest pini"}
 
 
 def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFilter
 import urunler
 from etiket import F
 
-TURLER = ("gonderi", "hikaye")
+TURLER = ("gonderi", "hikaye", "pinterest")   # pinterest de ayni sira mantigini kullanir
 
 DOSYA = "instagram.json"
 VARSAYILAN_HASHTAG = "#3dprinting #3dprint #stlfiles #3dprintable #3dmodel #3dprinted #bambulab #etsyshop"
@@ -140,14 +140,14 @@ def _sigdir(ciz, metin, font_bilgi, boy, genislik):
     return F(font_bilgi[0], boy, font_bilgi[1])
 
 
-def hikaye_gorsel(k, magaza):
+def hikaye_gorsel(k, magaza, hap="LINK IN BIO  ·  ETSY", dosya="_hikaye.jpg"):
     """Instagram hikayesi icin 1080x1920 JPEG: bulanik arka plan, ortada etiketli urun gorseli, altta urun adi.
     Instagram arayuzunun kapattigi ust/alt ~250px'e yazi konmaz."""
     k = Path(k)
     kare = gorsel(k, magaza)
     if not kare:
         return None
-    hedef = k / "_hikaye.jpg"
+    hedef = k / dosya
     urun_f = k / urunler.URUN_DOSYASI
     kaynaklar = [kare] + ([urun_f] if urun_f.exists() else [])
     if hedef.exists() and all(hedef.stat().st_mtime >= Path(x).stat().st_mtime for x in kaynaklar):
@@ -189,7 +189,6 @@ def hikaye_gorsel(k, magaza):
     f_alt = F(alt_f[0], 38, alt_f[1])
     ciz.text((W // 2, ty + f_ad.size + 26), "Digital STL + 3MF file", font=f_alt, fill=(235, 230, 222), anchor="mt")
 
-    hap = "LINK IN BIO  ·  ETSY"
     f_hap = F(baslik_f[0], 34, baslik_f[1])
     hw = int(ciz.textlength(hap, font=f_hap)) + 80
     hy = ty + f_ad.size + 26 + 38 + 44
@@ -198,3 +197,29 @@ def hikaye_gorsel(k, magaza):
 
     _kaydet(arka, hedef)
     return hedef
+
+
+def pin_gorsel(k, magaza):
+    """Pinterest icin 2:3 dikey gorsel (1080x1620): hikaye tasariminin ortasi."""
+    k = Path(k)
+    hikaye = hikaye_gorsel(k, magaza, hap="INSTANT DOWNLOAD  ·  ETSY", dosya="_pin_tam.jpg")
+    if not hikaye:
+        return None
+    hedef = k / "_pin.jpg"
+    if hedef.exists() and hedef.stat().st_mtime >= Path(hikaye).stat().st_mtime:
+        return hedef
+    im = Image.open(hikaye).convert("RGB").crop((0, 150, 1080, 1770))
+    _kaydet(im, hedef)
+    return hedef
+
+
+def pin_metni(urun, magaza):
+    """Pinterest basligi (<=100) ve aciklamasi (<=800)."""
+    baslik = (urun.get("baslik") or "").strip()
+    if len(baslik) > 100:
+        baslik = baslik[:100].rsplit(",", 1)[0].strip()
+    etiket = ", ".join((urun.get("etiketler") or [])[:8])
+    kisa = _kisa_baslik(urun.get("baslik"))
+    aciklama = (f"{kisa} – digital STL + 3MF file for 3D printing. Instant download on Etsy, "
+                f"print it at home with your own 3D printer. {etiket}").strip()
+    return baslik[:100], aciklama[:800]
