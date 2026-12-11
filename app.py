@@ -208,8 +208,7 @@ def cults_sema():
     """createCreation'in Cults tarafinda kabul ettigi argumanlar (ilk gercek yuklemeden once kontrol icin)."""
     try:
         m = veri.magaza(request.args.get("magaza", ""))
-        cults._arg_onbellek.clear()
-        return jsonify({"createCreation": sorted(cults._arguman_adlari(m.get("cults_kullanici"), m.get("cults_anahtar")))})
+        return jsonify(cults.sema(m.get("cults_kullanici"), m.get("cults_anahtar")))
     except Exception as e:
         return hata(e)
 

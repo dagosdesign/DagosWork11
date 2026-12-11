@@ -54,10 +54,31 @@ def hesap(kullanici, anahtar):
 def _arguman_adlari(kullanici, anahtar):
     """createCreation'in kabul ettigi argumanlar (API degisirse diye canli okunur)."""
     if "createCreation" not in _arg_onbellek:
-        d = sorgu(kullanici, anahtar, """{ __type(name: "Mutation") { fields { name args { name } } } }""")
-        alanlar = {f["name"]: {a["name"] for a in f["args"]} for f in (d.get("__type") or {}).get("fields") or []}
-        _arg_onbellek["createCreation"] = alanlar.get("createCreation") or set()
+        d = sorgu(kullanici, anahtar, """{ __schema { mutationType { name fields { name args { name
+              type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } } } }""")
+        mt = ((d.get("__schema") or {}).get("mutationType") or {})
+        alanlar = {f["name"]: f["args"] for f in mt.get("fields") or []}
+        _arg_onbellek["_mutasyonlar"] = sorted(alanlar)
+        _arg_onbellek["_detay"] = alanlar.get("createCreation") or []
+        _arg_onbellek["createCreation"] = {a["name"] for a in _arg_onbellek["_detay"]}
     return _arg_onbellek["createCreation"]
+
+
+def _tip(t):
+    if not t:
+        return ""
+    if t.get("kind") == "NON_NULL":
+        return _tip(t.get("ofType")) + "!"
+    if t.get("kind") == "LIST":
+        return "[" + _tip(t.get("ofType")) + "]"
+    return t.get("name") or ""
+
+
+def sema(kullanici, anahtar):
+    _arg_onbellek.clear()
+    _arguman_adlari(kullanici, anahtar)
+    return {"mutasyonlar": _arg_onbellek.get("_mutasyonlar"),
+            "createCreation": {a["name"]: _tip(a["type"]) for a in _arg_onbellek.get("_detay") or []}}
 
 
 def _gql(v):
