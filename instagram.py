@@ -206,17 +206,102 @@ def hikaye_gorsel(k, magaza, hap="LINK IN BIO  ·  ETSY", dosya="_hikaye.jpg"):
     return hedef
 
 
+def _pin_satirlari(ad):
+    """'Dino Volcano Cake Stand' -> ('Dino Volcano', 'Cake Stand'): ust satir urunun adi, alt satir turu."""
+    kel = (ad or "").split()
+    if len(kel) >= 3:
+        return " ".join(kel[:-2]), " ".join(kel[-2:])
+    if len(kel) == 2:
+        return kel[0], kel[1]
+    return (ad or ""), ""
+
+
+def _parlaklik(im, kutu):
+    b = im.crop(kutu).resize((40, 40)).convert("L")
+    return sum(b.getdata()) / 1600
+
+
+def _yazi_rengi(im, kutu):
+    """Acik zeminde zeminin tonunda koyu renk, koyu zeminde krem."""
+    if _parlaklik(im, kutu) > 140:
+        r, g, b = im.crop(kutu).resize((1, 1), Image.BILINEAR).getpixel((0, 0))
+        return (int(r * 0.32), int(g * 0.30), int(b * 0.30))
+    return (252, 248, 240)
+
+
 def pin_gorsel(k, magaza):
-    """Pinterest icin 2:3 dikey gorsel (1080x1620): hikaye tasariminin ortasi."""
+    """Pinterest pini (1000x1500, 2:3) - Dagos'un mevcut pin tasarimi: tam kadraj urun fotografi,
+    ustte ortali iki satir serif baslik (ad italik buyuk, tur kucuk), altta ince '— STL Files · 3MF Files —'."""
+    from etiket import F, kare
     k = Path(k)
-    hikaye = hikaye_gorsel(k, magaza, hap="INSTANT DOWNLOAD  ·  ETSY", dosya="_pin_tam.jpg")
-    if not hikaye:
+    resim = urunler.gorseller(k)
+    if not resim:
         return None
-    hedef = k / "_pin.jpg"
-    if hedef.exists() and hedef.stat().st_mtime >= Path(hikaye).stat().st_mtime:
+    kaynak = resim[0]
+    hedef = k / "_pin2.jpg"
+    urun_f = k / urunler.URUN_DOSYASI
+    kaynaklar = [kaynak] + ([urun_f] if urun_f.exists() else [])
+    if hedef.exists() and all(hedef.stat().st_mtime >= Path(x).stat().st_mtime for x in kaynaklar):
         return hedef
-    im = Image.open(hikaye).convert("RGB").crop((0, 150, 1080, 1770))
-    _kaydet(im, hedef)
+    urun = urunler.json_oku(urun_f) or {}
+    ad = _kisa_baslik(urun.get("baslik")) or urunler.urun_adi(k)
+    W, H = 1000, 1500
+    Y = H - W                                      # urun fotografi alta oturur (y=500..1500)
+    foto = kare(kaynak).resize((W, W), Image.LANCZOS)
+    # ust alan: fotografin en ust kenarindaki zemin rengi yukari uzatilir; dikis yumusak gecisle gizlenir
+    kenar = foto.crop((0, 0, W, 8)).resize((W // 20, 1), Image.BILINEAR)
+    import statistics
+    lum = [sum(px) / 3 for px in kenar.getdata()]
+    if statistics.pstdev(lum) > 28:               # urun ust kenara degiyorsa duz zemin rengi
+        koseler = [foto.getpixel((x, y)) for x in (4, W - 5) for y in (4, 30)]
+        orta = tuple(int(sorted(c[i] for c in koseler)[len(koseler) // 2]) for i in range(3))
+        kenar = Image.new("RGB", (W // 20, 1), orta)
+    zemin = kenar.resize((W, H), Image.BILINEAR).filter(ImageFilter.GaussianBlur(30))
+    ust = foto.crop((0, 0, W, 240)).resize((50, 12)).convert("L")
+    gecis = 240 if statistics.pstdev(list(ust.getdata())) < 22 else 60   # urun ustteyse kisa gecis
+    maske = Image.new("L", (W, W), 255)
+    md = ImageDraw.Draw(maske)
+    for i in range(gecis):
+        md.line((0, i, W, i), fill=int(255 * (i / gecis) ** 1.4))
+    zemin.paste(foto, (0, Y), maske)
+    ciz = ImageDraw.Draw(zemin)
+
+    s1, s2 = _pin_satirlari(ad)
+    renk = _yazi_rengi(zemin, (120, 60, 880, 380))
+    def sigdir(metin, dosya, var, boy, gen=860):
+        while boy > 30:
+            f = F(dosya, boy, var)
+            if ciz.textlength(metin, font=f) <= gen:
+                return f
+            boy -= 4
+        return F(dosya, boy, var)
+    f1 = sigdir(s1, "PlayfairDisplay-Italic.ttf", "Medium Italic", 104)
+    y = 120
+    ciz.text((W // 2, y), s1, font=f1, fill=renk, anchor="mt")
+    y += int(f1.size * 1.12)
+    if s2:
+        f2 = sigdir(s2, "PlayfairDisplay.ttf", "Regular", 66)
+        ciz.text((W // 2, y), s2, font=f2, fill=renk, anchor="mt")
+
+    # alt satir okunsun diye fotografin alt kenar renginde hafif bir zemin
+    alt_kenar = foto.crop((0, W - 10, W, W)).resize((1, 1), Image.BILINEAR).getpixel((0, 0))
+    bant = Image.new("RGB", (W, 150), alt_kenar)
+    bm = Image.new("L", (W, 150), 0)
+    bd = ImageDraw.Draw(bm)
+    for i in range(150):
+        bd.line((0, i, W, i), fill=int(200 * (i / 150) ** 1.3))
+    zemin.paste(bant, (0, H - 150), bm)
+    ciz = ImageDraw.Draw(zemin)
+    alt = "STL Files  ·  3MF Files"
+    fa = F("PlayfairDisplay-Italic.ttf", 30, "Italic")
+    renk_a = _yazi_rengi(zemin, (300, H - 110, 700, H - 30))
+    ya = H - 64
+    ciz.text((W // 2, ya), alt, font=fa, fill=renk_a, anchor="mm")
+    yw = ciz.textlength(alt, font=fa) / 2
+    for yon in (-1, 1):
+        x0 = W // 2 + yon * (yw + 22)
+        ciz.line((x0, ya, x0 + yon * 46, ya), fill=renk_a, width=2)
+    _kaydet(zemin, hedef)
     return hedef
 
 
