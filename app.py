@@ -540,6 +540,16 @@ def paylas_video(jeton):
     return send_file(p, mimetype="video/mp4", conditional=True) if p else ("", 404)
 
 
+@app.get("/api/instagram/pin/<uid>")
+def instagram_pin(uid):
+    try:
+        k = urun_klasoru(uid); m = veri.magaza(request.args.get("magaza", ""))
+    except KeyError:
+        return "", 404
+    p = instagram.pin_gorsel(k, m)
+    return send_file(p, mimetype="image/jpeg") if p else ("", 404)
+
+
 @app.get("/api/instagram/tiktok/<uid>")
 def instagram_tiktok(uid):
     try:

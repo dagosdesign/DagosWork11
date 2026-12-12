@@ -597,6 +597,7 @@ function igKart(g) {
     <div class="ig-medyalar">
       <figure><a href="${kare}" target="_blank"><img loading="lazy" class="ig-kare" src="${kare}"></a><figcaption>Gönderi · 1080×1080</figcaption></figure>
       <figure><a href="${dikey}" target="_blank"><img loading="lazy" class="ig-dikey" src="${dikey}"></a><figcaption>Hikâye · 1080×1920</figcaption></figure>
+      <figure><a href="/api/instagram/pin/${g.id}?magaza=${magaza}&v=${v}" target="_blank"><img loading="lazy" class="ig-dikey" style="height:180px" src="/api/instagram/pin/${g.id}?magaza=${magaza}&v=${v}"></a><figcaption>Pin · 1000×1500</figcaption></figure>
     </div>
     <div class="govde">
       <div class="ust">
@@ -623,7 +624,7 @@ function igKart(g) {
         <div class="ig-tur">
           <div class="ig-tur-ust"><b>Pinterest</b>${igDurumRozet(g.pinterest)}</div>
           <p class="ig-not"><b>${esc(g.pin.baslik)}</b><br>${esc(g.pin.aciklama)}</p>
-          <p class="ig-not">Dikey pin (1080×1620) + ürünün Etsy linki. Panoyu Claude seçer. Ürün Etsy'de yayında değilse mağaza linki kullanılır.</p>
+          <p class="ig-not">Dikey pin (1000×1500) + ürünün Etsy linki. Panoyu Claude seçer. Ürün Etsy'de yayında değilse mağaza linki kullanılır.</p>
           <div class="dugmeler">${igDurumDugme("pinterest", g.pinterest)}</div>
         </div>
         <div class="ig-tur">
