@@ -346,7 +346,7 @@ def _tiktok_video(k, magaza):
     if not kapak:
         return None
     hedef = k / "_tiktok.mp4"
-    resimler = urunler.gorseller(k)[:5]
+    resimler = urunler.gorseller(k)[:6]
     kaynaklar = [kapak] + resimler
     if hedef.exists() and all(hedef.stat().st_mtime >= Path(x).stat().st_mtime for x in kaynaklar):
         return hedef
@@ -381,3 +381,20 @@ def _tiktok_video(k, magaza):
         raise
     os.replace(gecici, hedef)
     return hedef
+
+
+def karusel(k, magaza, n=6):
+    """Instagram karuseli icin ilk n gorsel: 1080x1080 JPEG (numaralilar etiketli)."""
+    from etiket import kare
+    k = Path(k)
+    stil = magaza.get("etiket")
+    sonuc = []
+    for i, g in enumerate(urunler.gorseller(k)[:n]):
+        hedef = k / f"_ig{i}.jpg"
+        et = urunler.etiketli_gorsel(g, stil) if stil else None
+        kaynak = Path(et) if et else g
+        if not (hedef.exists() and hedef.stat().st_mtime >= kaynak.stat().st_mtime):
+            im = Image.open(kaynak).convert("RGB") if et else kare(g)
+            _kaydet(im.resize((1080, 1080), Image.LANCZOS), hedef)
+        sonuc.append(hedef)
+    return sonuc

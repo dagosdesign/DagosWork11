@@ -574,8 +574,13 @@ def paylas_gorsel(jeton):
         k = urun_klasoru(uid); m = veri.magaza(ad)
     except (BadSignature, KeyError, ValueError, TypeError):
         return "", 404
-    p = (instagram.hikaye_gorsel(k, m) if tur == ["hikaye"] else
-         instagram.pin_gorsel(k, m) if tur == ["pinterest"] else instagram.gorsel(k, m))
+    if tur and str(tur[0]).startswith("ig"):
+        liste = instagram.karusel(k, m)
+        i = int(str(tur[0])[2:] or 0)
+        p = liste[i] if i < len(liste) else None
+    else:
+        p = (instagram.hikaye_gorsel(k, m) if tur == ["hikaye"] else
+             instagram.pin_gorsel(k, m) if tur == ["pinterest"] else instagram.gorsel(k, m))
     return send_file(p, mimetype="image/jpeg") if p else ("", 404)
 
 
@@ -889,9 +894,14 @@ def otomatik_paylas(k, ad, turler, log):
                 if not hesap:
                     raise RuntimeError("Windsor'da bu mağazanın Instagram hesabı bağlı değil.")
                 if tur == "gonderi":
-                    sonuc = windsor.eylem("instagram", "create_image_post", hesap, {
-                        "image_url": genel_link(k.name, ad, "gonderi"), "caption": g["metin"],
-                        "alt_text": instagram._kisa_baslik(urun.get("baslik")) or urun["_ad"]})
+                    adet = len(instagram.karusel(k, m))
+                    if adet >= 2:   # en fazla 6 gorselli karusel
+                        sonuc = windsor.eylem("instagram", "create_carousel_post", hesap, {
+                            "image_urls": [genel_link(k.name, ad, f"ig{i}") for i in range(adet)], "caption": g["metin"]})
+                    else:
+                        sonuc = windsor.eylem("instagram", "create_image_post", hesap, {
+                            "image_url": genel_link(k.name, ad, "gonderi"), "caption": g["metin"],
+                            "alt_text": instagram._kisa_baslik(urun.get("baslik")) or urun["_ad"]})
                 else:
                     sonuc = windsor.eylem("instagram", "create_story", hesap, {"image_url": genel_link(k.name, ad, "hikaye")})
             else:
