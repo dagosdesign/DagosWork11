@@ -308,56 +308,43 @@ function urunGorselNotu(u) {
 const gorselUrl = (u, ad) => `/api/gorsel/${u.id}/${encodeURIComponent(ad)}`;
 
 function urunKarti(u) {
-  const bl = u.baslik.length, tn = u.etiketler.length;
   const rozet = [];
-  if (u.durum === "tamam") rozet.push(`<span class="rozet ok">Etsy'de draft</span>`);
-  else if (u.durum === "yukleniyor") rozet.push(`<span class="rozet isle">Yarıda kaldı</span>`);
-  for (const [t, ad] of [["gonderi", "Instagram"], ["hikaye", "Hikâye"], ["pinterest", "Pinterest"], ["tiktok", "TikTok"]]) {
-    const d = (u.instagram || {})[t] || {};
-    if (d.paylasildi) rozet.push(`<span class="rozet ok">${ad} paylaşıldı</span>`);
-    else if (d.hazir) rozet.push(`<span class="rozet isle">${ad} sırada</span>`);
-  }
-  rozet.push(`<span class="rozet ${u.gorsel_sayisi ? "ok" : "kotu"}">${u.gorsel_sayisi} görsel${u.gorsel_sayisi > 10 ? " (ilk 10)" : ""}</span>`);
   const md = (u.modeller || []).length;
-  rozet.push(`<span class="rozet ${md ? "ok" : ""}">${md ? md + " model dosyası" : "Model dosyası yok"}</span>`);
-  if (u.cults && u.cults.url) rozet.push(`<span class="rozet ok">Cults3D'de</span>`);
-  rozet.push(u.baslik && u.etiketler.length >= 5 ? `<span class="rozet ok">Başlık + etiket hazır</span>` : `<span class="rozet kotu">Başlık/etiket bekleniyor</span>`);
-  const ana = u.gorseller[0];
   const kilitli = u.durum === "tamam";
-  const stil = seciliEtiket();
-  const anaSrc = ana ? (stil && !kilitli ? `/api/etiket-onizleme/${u.id}/${stil}?v=${encodeURIComponent(ana)}` : gorselUrl(u, ana)) : "";
+  if (!u.islendi) {
+    rozet.push(`<span class="rozet">${u.gorsel_sayisi} görsel</span>`);
+    if (md) rozet.push(`<span class="rozet">${md} model dosyası</span>`);
+    const h = (u.hedefler || []).map(x => HEDEF_ADI[x]).filter(Boolean);
+    rozet.push(h.length ? `<span class="rozet isle">${h.join(" · ")}</span>` : `<span class="rozet kotu">Hedef seçilmedi</span>`);
+  } else {
+    if (kilitli) rozet.push(`<span class="rozet ok">Etsy'de draft</span>`);
+    else if (u.durum === "yukleniyor") rozet.push(`<span class="rozet isle">Etsy yarıda kaldı</span>`);
+    if (u.cults && u.cults.url) rozet.push(`<span class="rozet ok">Cults3D</span>`);
+    for (const [t, ad] of [["gonderi", "Instagram"], ["hikaye", "Hikâye"], ["pinterest", "Pinterest"], ["tiktok", "TikTok"]]) {
+      const d = (u.instagram || {})[t] || {};
+      if (d.paylasildi) rozet.push(`<span class="rozet ok">${ad}</span>`);
+      else if (d.hazir) rozet.push(`<span class="rozet isle">${ad} ${t === "tiktok" ? "videosu hazır" : "sırada"}</span>`);
+    }
+  }
+  const ana = u.gorseller[0];
+  const anaSrc = ana ? gorselUrl(u, ana) : "";
   return `
-  <article class="urun yalin ${kilitli ? "tamam" : ""}" data-id="${u.id}">
+  <article class="urun yalin kompakt ${kilitli ? "tamam" : ""}" data-id="${u.id}">
     <label class="sec"></label>
     <div class="medya">
       ${ana ? `<img class="gorsel-ana" loading="lazy" src="${anaSrc}">` : `<div class="gorsel-ana"></div>`}
-      ${stil && !kilitli && ana ? `<div class="etiket-not">${u.numarali ? `${u.numarali} numaralı görsel etiketli gider` : "Numaralı görsel yok, etiket basılmaz"}</div>` : ""}
-      <div class="seri">${u.gorseller.slice(0, 6).map((g, i) =>
-        `<img loading="lazy" class="${i === 0 ? "on" : ""}" data-g="1" data-tam="${i === 0 ? anaSrc : gorselUrl(u, g)}" src="${gorselUrl(u, g)}">`).join("")}</div>
     </div>
     <div class="govde">
       <div class="ust">
-        <div><div class="urun-ad">${esc(u.ad)}</div><div class="urun-yol">${urunGorselNotu(u)}</div></div>
+        <div><div class="urun-ad">${esc(u.ad)}</div>
+          ${u.baslik ? `<div class="urun-yol">${esc(u.baslik)}</div>` : `<div class="urun-yol">${u.islendi ? "" : "Başlık, etiket ve açıklamaları Claude yazacak"}</div>`}</div>
         <div class="rozetler">${rozet.join("")}</div>
       </div>
-      <label class="alan"><span>Başlık <em class="sayac ${bl > 140 ? "asim" : ""}" data-s="baslik">${bl} / 140</em></span>
-        <textarea rows="2" class="f-baslik" placeholder="Etsy başlığı (en fazla 140 karakter)">${esc(u.baslik)}</textarea></label>
-      <div class="satir2">
-        <label class="alan"><span>Etiketler (virgülle) <em class="sayac ${tn > 13 ? "asim" : ""}" data-s="etiket">${tn} / 13</em></span>
-          <textarea rows="3" class="f-etiket" placeholder="13 etiket, virgülle ayır">${esc(u.etiketler.join(", "))}</textarea></label>
-        <label class="alan"><span>Fiyat $</span><input class="f-fiyat" type="number" step="0.01" value="${u.fiyat}" ${kilitli ? "readonly" : ""}></label>
-        <label class="alan"><span>Adet</span><input class="f-adet" type="number" value="${u.adet}" ${kilitli ? "readonly" : ""}></label>
-      </div>
-      <div class="etiketler">${u.etiketler.map(t => `<span class="etiket ${t.length > 20 ? "uzun" : ""}">${esc(t)}<i>${t.length}</i></span>`).join("")}</div>
-      ${u.sorunlar.length ? `<div class="sorunlar">${u.sorunlar.map(esc).join(" · ")}</div>` : ""}
       <div class="alt">
-        <div class="durum" data-durum>${kilitli ? `Listing #${u.listing_id}` : ""}</div>
+        <div class="durum" data-durum></div>
         <div class="dugmeler">
           ${u.duzenle ? `<a href="${esc(u.duzenle)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Etsy'de aç</button></a>` : ""}
-          ${kilitli ? `<button class="kucuk" data-guncelle>Etsy'de güncelle</button>` : ""}
-          ${u.cults && u.cults.url ? `<a href="${esc(u.cults.url)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Cults3D'de aç</button></a>`
-            : (u.islendi && md ? `<button class="ikincil kucuk" data-cults>Cults3D'ye gönder</button>` : "")}
-          ${kilitli || !durumBilgi.openai_var ? "" : `<button class="ikincil kucuk" data-metin>${u.baslik ? "Metni yeniden yaz" : "Metin üret"}</button>`}
+          ${u.cults && u.cults.url ? `<a href="${esc(u.cults.url)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Cults3D'de aç</button></a>` : ""}
           <button class="tehlike kucuk" data-sil>Sil</button>
         </div>
       </div>
@@ -371,6 +358,7 @@ function urunleriCiz() {
   $("#birak").classList.toggle("kucuk", bek.length > 0);
   $("#birakBaslik").textContent = bek.length ? "Başka klasör ya da görsel ekle" : "Ürün klasörünü ya da görselleri buraya sürükle";
   $("#gonderBar").classList.toggle("gizli", !bek.length);
+  $("#gonderNot").innerHTML = bek.length ? `${bek.length} ürün hazır. Claude'a <b>“sende”</b> yaz; başlık, etiket ve açıklamaları yazıp seçtiğin yerlere gönderir.` : "";
   $("#yuklenenAc").textContent = isl.length ? `${yuklenenAcik ? "▾" : "▸"} Yüklenmiş ürünler (${isl.length})` : "";
   $("#temizleBtn").classList.toggle("gizli", !yuklenenAcik || !isl.some(u => u.durum === "tamam"));
   $("#yuklenenler").classList.toggle("gizli", !yuklenenAcik);
@@ -402,7 +390,7 @@ function hedefGuncelle() {
   $("#yukleBtn").disabled = !h.length || !n;
   $("#yukleBtn").textContent = n ? `Gönder (${n} ürün)` : "Gönder";
   $("#hedefNot").textContent = h.length ? "Seçili: " + h.map(x => HEDEF_ADI[x]).join(" · ") : "En az bir yer seç.";
-  $("#gonderNot").textContent = h.length ? `${n} ürün → ${h.map(x => HEDEF_ADI[x]).join(", ")}` : "Yukarıdan en az bir yer seç.";
+
 }
 (() => {
   let kayitli; try { kayitli = JSON.parse(localStorage.getItem("hedefler") || '["etsy"]'); } catch { kayitli = ["etsy"]; }

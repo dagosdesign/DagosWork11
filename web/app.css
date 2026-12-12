@@ -244,3 +244,10 @@ button.tehlike-dolu:hover{background:#e78e7c;border-color:#e78e7c}
 #ayarForm .ince{margin:0 0 12px;font-size:12.5px;color:var(--soluk)}
 #ayarForm .ince a{color:var(--pirinc2)}
 .ig-paylas-satir{display:flex;justify-content:flex-end;margin:8px 0 0}
+
+.urun.kompakt{grid-template-columns:120px 1fr;padding:14px 16px;gap:16px;align-items:center}
+.urun.kompakt .gorsel-ana{width:120px;height:120px;object-fit:cover;border-radius:10px}
+.urun.kompakt .govde{gap:10px}
+.urun.kompakt .alt{margin-top:0}
+.urun.kompakt .urun-yol{max-width:640px}
+@media (max-width:900px){.urun.kompakt{grid-template-columns:90px 1fr}.urun.kompakt .gorsel-ana{width:90px;height:90px}}
