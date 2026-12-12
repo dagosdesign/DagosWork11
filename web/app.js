@@ -259,10 +259,26 @@ async function gruplariGonder(gruplar) {
     fd.append("hedefler", seciliHedefler().join(","));
     fd.append("magaza", $("#magazaSec").value);
     g.dosyalar.forEach(f => fd.append("dosya", f, f.name));
+    const toplamMB = g.dosyalar.reduce((t, f) => t + f.size, 0) / 1048576;
     try {
-      const r = await fetch("/api/urun-ekle", {method: "POST", body: fd});
-      const v = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(v.hata || `Hata ${r.status}`);
+      await new Promise((coz, red) => {
+        const x = new XMLHttpRequest();
+        x.open("POST", "/api/urun-ekle");
+        x.upload.onprogress = e => {
+          if (!e.lengthComputable) return;
+          const oran = e.loaded / e.total;
+          $("#aktarimCubuk").style.width = `${((i + oran) / gruplar.length) * 100}%`;
+          $("#aktarimMetin").textContent = oran < 1
+            ? `Siteye yükleniyor ${i + 1}/${gruplar.length}: ${g.ad} · %${Math.round(oran * 100)} (${(e.loaded / 1048576).toFixed(1)} / ${toplamMB.toFixed(1)} MB)`
+            : `${g.ad}: sunucuda kaydediliyor…`;
+        };
+        x.onload = () => {
+          let v = {}; try { v = JSON.parse(x.responseText); } catch {}
+          x.status < 300 ? coz(v) : red(new Error(v.hata || (x.status === 413 ? "Dosyalar çok büyük (en fazla 300 MB)" : `Hata ${x.status}`)));
+        };
+        x.onerror = () => red(new Error("Bağlantı koptu, tekrar dene."));
+        x.send(fd);
+      });
       tamam++;
     } catch (err) { bildir(`${g.ad}: ${err.message}`, true); }
   }
