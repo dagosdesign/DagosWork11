@@ -136,6 +136,7 @@ def durum():
             "cults_gorunurluk": m.get("cults_gorunurluk") or "DEACTIVATED",
             "cults_aciklama": m.get("cults_aciklama") or "",
             "pinterest": m.get("pinterest") or "",
+            "modele_ozel_aciklama": bool(m.get("modele_ozel_aciklama")),
             "cults_bagli": bool(m.get("cults_kullanici") and m.get("cults_anahtar") and m.get("cults_kategori")),
         })
     return jsonify({"windsor_var": bool(v.get("windsor_api_key")), "windsor_anahtar": maskele(v.get("windsor_api_key", "")),
@@ -189,6 +190,7 @@ def magaza_kaydet():
         "cults_kategori_adi": (d.get("cults_kategori_adi") or "").strip()[:120],
         "cults_aciklama": (d.get("cults_aciklama") or "")[:10000],
         "pinterest": (d.get("pinterest") or "").strip().lstrip("@")[:80],
+        "modele_ozel_aciklama": bool(d.get("modele_ozel_aciklama")),
         "cults_gorunurluk": d.get("cults_gorunurluk") if d.get("cults_gorunurluk") in ("PUBLIC", "SECRET", "DEACTIVATED") else "DEACTIVATED",
     }
     if d.get("cults_anahtar"):
@@ -413,7 +415,7 @@ def urun_kaydet():
     try:
         k = urun_klasoru(d.get("id"))
         urunler.urun_kaydet(k, d.get("baslik", ""), d.get("etiketler", []),
-                            d.get("fiyat", 4), d.get("adet", 999))
+                            d.get("fiyat", 4), d.get("adet", 999), d.get("aciklama"))
         return jsonify(urunler.urun_bilgisi(k))
     except Exception as e:
         return hata(e)
@@ -970,7 +972,7 @@ def _yukleme_isi(is_id, ad, idler, hedefler=("etsy",)):
         if "etsy" in hedefler:
             istemci = etsy_api.EtsyMagaza(ad)
             aciklama = (istemci.m.get("aciklama") or "").strip()
-            if not aciklama:
+            if not aciklama and not istemci.m.get("modele_ozel_aciklama"):
                 raise RuntimeError("Bu mağazanın açıklama metni boş (Mağazalar sayfası).")
             taxonomy_id = istemci.kategori_id()
         if "cults" in hedefler:

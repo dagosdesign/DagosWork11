@@ -150,10 +150,14 @@ def urun_bilgisi(k, magaza_ayari=None):
     return bilgi
 
 
-def urun_kaydet(yol, baslik, etiketler, fiyat, adet):
+def urun_kaydet(yol, baslik, etiketler, fiyat, adet, aciklama=None):
     k = Path(yol)
+    eski = json_oku(k / URUN_DOSYASI) or {}
     v = {"baslik": baslik.strip(), "etiketler": [t.strip() for t in etiketler if t.strip()],
          "fiyat": float(fiyat), "adet": int(adet)}
+    a = eski.get("aciklama") if aciklama is None else aciklama.strip()
+    if a:
+        v["aciklama"] = a          # modele ozel Etsy aciklamasi (varsa magazanin genel metni yerine)
     json_yaz(k / URUN_DOSYASI, v)
     return v
 
@@ -199,6 +203,10 @@ def urun_yukle(yol, istemci, aciklama, taxonomy_id, ayar, log):
     urun = json_oku(k / URUN_DOSYASI) or {}
     if not urun.get("baslik") or len(urun.get("etiketler") or []) < 5:
         raise RuntimeError("Başlık ve en az 5 etiket yazılmadan Etsy'ye gönderilmez.")
+    if urun.get("aciklama"):
+        aciklama = urun["aciklama"]
+    elif istemci.m.get("modele_ozel_aciklama"):
+        raise RuntimeError("Bu mağazada her modelin kendi açıklaması yazılmadan Etsy'ye gönderilmez.")
     s = kontrol(urun)
     if s:
         raise RuntimeError("; ".join(s))
