@@ -608,6 +608,11 @@ def genel_dosya(jeton, _ad):
 CULTS_GORUNURLUK = {"DEACTIVATED": "kapalı, Cults'ta sen açarsın", "SECRET": "gizli, sadece linkle", "PUBLIC": "herkese açık"}
 
 
+def cults_aciklamasi(m):
+    """Cults'a giden aciklama: magazanin Cults3D aciklamasi (bossa Etsy aciklamasi)."""
+    return (m.get("cults_aciklama") or "").strip() or (m.get("aciklama") or "").strip()
+
+
 def cults_yukle(k, ad, log):
     """Urunu Cults3D'de olusturur (Cults hemen yayinlar). Basariliysa url doner."""
     f = k / urunler.CULTS_DOSYASI
@@ -624,7 +629,7 @@ def cults_yukle(k, ad, log):
     if not resim:
         raise RuntimeError("Klasörde görsel yok.")
     stil = m.get("etiket") or ""
-    aciklama = (m.get("aciklama") or "").strip() or urunler.urun_adi(k)
+    aciklama = cults_aciklamasi(m) or urunler.urun_adi(k)
     ana, _, alt = str(m.get("cults_kategori") or "").partition("|")
     log("Cults3D'de oluşturuluyor...")
     url = cults.creation_olustur(
@@ -700,6 +705,24 @@ def cults_oku():
     try:
         m = veri.magaza(d.get("magaza"))
         return jsonify(cults.sorgu(m.get("cults_kullanici"), m.get("cults_anahtar"), q))
+    except Exception as e:
+        return hata(e)
+
+
+@app.post("/api/cults-aciklama")
+def cults_aciklama_guncelle():
+    """Cults'taki urunun aciklamasini magazanin Cults3D aciklamasiyla degistirir."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+        cs = urunler.json_oku(k / urunler.CULTS_DOSYASI) or {}
+        if not cs.get("url"):
+            raise RuntimeError("Bu ürün Cults3D'de yok.")
+        m = veri.magaza(cs.get("magaza"))
+        metin = cults_aciklamasi(m)
+        cults.creation_guncelle(m.get("cults_kullanici"), m.get("cults_anahtar"), cs["url"], urunler.urun_adi(k),
+                                description=metin)
+        return jsonify({"ok": True, "karakter": len(metin)})
     except Exception as e:
         return hata(e)
 

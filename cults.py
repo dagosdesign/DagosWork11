@@ -163,3 +163,16 @@ def creation_adini_guncelle(kullanici, anahtar, url, ad):
         raise CultsHata("Cults3D: " + "; ".join(map(str, s["errors"]))[:500])
     yeni = kendi_creation_bul(kullanici, anahtar, ad=ad) or c
     return yeni.get("url") or url
+
+
+def creation_guncelle(kullanici, anahtar, url, ad, **alanlar):
+    """Cults'taki urunun alanlarini (ornegin description) gunceller."""
+    c = kendi_creation_bul(kullanici, anahtar, url=url, ad=ad)
+    if not c:
+        raise CultsHata("Cults3D'de ürün bulunamadı.")
+    govde = ", ".join(f"{k}: {_gql(v)}" for k, v in alanlar.items())
+    d = sorgu(kullanici, anahtar, "mutation { updateCreation(id: %s, locale: EN, %s) { errors } }" % (_gql(c["id"]), govde))
+    s = d.get("updateCreation") or {}
+    if s.get("errors"):
+        raise CultsHata("Cults3D: " + "; ".join(map(str, s["errors"]))[:500])
+    return c["id"]
