@@ -11,7 +11,7 @@ CULTS_DOSYASI = "cults_sonuc.json"
 URUN_DOSYASI = "etsy_urun.json"
 SONUC_DOSYASI = "etsy_sonuc.json"
 META_DOSYASI = "_meta.json"
-KAPANIS = {"3dgs": "3dgs.jpg", "hudarus": "hudarus.jpg"}    # her listing'in son gorseli
+KAPANIS = {"3dgs": "3dgs.jpg", "hudarus": "hudarus.jpg", "workshopco": "workshopco.jpg"}    # her listing'in son gorseli
 
 
 def kapanis_yolu(ad):
