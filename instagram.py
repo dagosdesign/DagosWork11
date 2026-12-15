@@ -239,7 +239,7 @@ def pin_gorsel(k, magaza):
         return None
     secili = (urunler.json_oku(k / urunler.META_DOSYASI) or {}).get("pin_kaynak")
     kaynak = next((g for g in resim if g.name == secili), resim[0])
-    hedef = k / "_pin2.jpg"
+    hedef = k / "_pin3.jpg"
     urun_f = k / urunler.URUN_DOSYASI
     meta_f = k / urunler.META_DOSYASI
     kaynaklar = [kaynak] + [x for x in (urun_f, meta_f) if x.exists()]
@@ -248,28 +248,22 @@ def pin_gorsel(k, magaza):
     urun = urunler.json_oku(urun_f) or {}
     ad = _kisa_baslik(urun.get("baslik")) or urunler.urun_adi(k)
     W, H = 1000, 1500
-    Y = H - W                                      # urun fotografi alta oturur (y=500..1500)
-    foto = kare(kaynak).resize((W, W), Image.LANCZOS)
-    # ust alan: fotografin en ust kenarindaki zemin rengi yukari uzatilir; dikis yumusak gecisle gizlenir
-    kenar = foto.crop((0, 0, W, 8)).resize((W // 20, 1), Image.BILINEAR)
-    import statistics
-    lum = [sum(px) / 3 for px in kenar.getdata()]
-    if statistics.pstdev(lum) > 28:               # urun ust kenara degiyorsa duz zemin rengi
-        koseler = [foto.getpixel((x, y)) for x in (4, W - 5) for y in (4, 30)]
-        orta = tuple(int(sorted(c[i] for c in koseler)[len(koseler) // 2]) for i in range(3))
-        kenar = Image.new("RGB", (W // 20, 1), orta)
-    zemin = kenar.resize((W, H), Image.BILINEAR).filter(ImageFilter.GaussianBlur(30))
-    ust = foto.crop((0, 0, W, 240)).resize((50, 12)).convert("L")
-    gecis = 240 if statistics.pstdev(list(ust.getdata())) < 22 else 60   # urun ustteyse kisa gecis
-    maske = Image.new("L", (W, W), 255)
-    md = ImageDraw.Draw(maske)
-    for i in range(gecis):
-        md.line((0, i, W, i), fill=int(255 * (i / gecis) ** 1.4))
-    zemin.paste(foto, (0, Y), maske)
+    # tam kadraj: kare fotograf 1500x1500'e buyutulur, ortadan 1000 genislikte kirpilir (renk bandi yok)
+    foto = kare(kaynak).resize((H, H), Image.LANCZOS)
+    zemin = foto.crop(((H - W) // 2, 0, (H - W) // 2 + W, H))
+    # basligin okunmasi icin ust kisimda cok hafif, gorunmez bir yumusatma
+    ust_renk = zemin.crop((0, 0, W, 360)).resize((1, 1), Image.BILINEAR).getpixel((0, 0))
+    acik = sum(ust_renk) / 3 > 140
+    perde = Image.new("RGB", (W, 420), (255, 252, 246) if acik else (12, 10, 8))
+    pm = Image.new("L", (W, 420), 0)
+    pd = ImageDraw.Draw(pm)
+    for i in range(420):
+        pd.line((0, i, W, i), fill=int(95 * (1 - i / 420) ** 1.5))
+    zemin.paste(perde, (0, 0), pm)
     ciz = ImageDraw.Draw(zemin)
 
     s1, s2 = _pin_satirlari(ad)
-    renk = _yazi_rengi(zemin, (120, 60, 880, 380))
+    renk = _yazi_rengi(zemin, (120, 60, 880, 330))
     def sigdir(metin, dosya, var, boy, gen=860):
         while boy > 30:
             f = F(dosya, boy, var)
@@ -278,21 +272,27 @@ def pin_gorsel(k, magaza):
             boy -= 4
         return F(dosya, boy, var)
     f1 = sigdir(s1, "PlayfairDisplay-Italic.ttf", "Medium Italic", 104)
-    y = 120
-    ciz.text((W // 2, y), s1, font=f1, fill=renk, anchor="mt")
-    y += int(f1.size * 1.12)
-    if s2:
-        f2 = sigdir(s2, "PlayfairDisplay.ttf", "Regular", 66)
-        ciz.text((W // 2, y), s2, font=f2, fill=renk, anchor="mt")
+    f2 = sigdir(s2, "PlayfairDisplay.ttf", "Regular", 66) if s2 else None
+    golge_rengi = (255, 255, 255) if sum(renk) < 300 else (0, 0, 0)
+    golge = Image.new("L", (W, H), 0)
+    gd = ImageDraw.Draw(golge)
+    y = 110
+    satirlar = [(s1, f1, y)] + ([(s2, f2, y + int(f1.size * 1.12))] if f2 else [])
+    for metin, f, yy in satirlar:
+        gd.text((W // 2, yy + 2), metin, font=f, fill=150, anchor="mt")
+    golge = golge.filter(ImageFilter.GaussianBlur(10))
+    zemin.paste(Image.new("RGB", (W, H), golge_rengi), (0, 0), golge)
+    ciz = ImageDraw.Draw(zemin)
+    for metin, f, yy in satirlar:
+        ciz.text((W // 2, yy), metin, font=f, fill=renk, anchor="mt")
 
-    # alt satir okunsun diye fotografin alt kenar renginde hafif bir zemin
-    alt_kenar = foto.crop((0, W - 10, W, W)).resize((1, 1), Image.BILINEAR).getpixel((0, 0))
-    bant = Image.new("RGB", (W, 150), alt_kenar)
-    bm = Image.new("L", (W, 150), 0)
+    alt_renk = zemin.crop((0, H - 160, W, H)).resize((1, 1), Image.BILINEAR).getpixel((0, 0))
+    bant = Image.new("RGB", (W, 160), alt_renk)
+    bm = Image.new("L", (W, 160), 0)
     bd = ImageDraw.Draw(bm)
-    for i in range(150):
-        bd.line((0, i, W, i), fill=int(200 * (i / 150) ** 1.3))
-    zemin.paste(bant, (0, H - 150), bm)
+    for i in range(160):
+        bd.line((0, i, W, i), fill=int(110 * (i / 160) ** 1.5))
+    zemin.paste(bant, (0, H - 160), bm)
     ciz = ImageDraw.Draw(zemin)
     alt = "STL Files  ·  3MF Files"
     fa = F("PlayfairDisplay-Italic.ttf", 30, "Italic")
