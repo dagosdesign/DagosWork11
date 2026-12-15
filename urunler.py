@@ -55,6 +55,8 @@ def etiketli_gorsel(kaynak, stil):
     no = gorsel_numarasi(kaynak)
     if not stil or stil not in etiket.ETIKETLER or no is None or not etiket.kareye_yakin(kaynak):
         return None
+    if (json_oku(kaynak.parent / META_DOSYASI) or {}).get("etiketsiz"):   # bu urunde etiket istenmedi
+        return None
     hedef = kaynak.parent / f"_etiket{ETIKET_SURUM}_{stil}_{no}_{kaynak.stem}.jpg"
     if not hedef.exists() or hedef.stat().st_mtime < kaynak.stat().st_mtime:
         etiket.etiketle(str(kaynak), stil, str(hedef), no - 1)
@@ -122,6 +124,8 @@ def urun_bilgisi(k, magaza_ayari=None):
     bilgi = {
         "id": k.name, "ad": urun_adi(k), "eklenme": (json_oku(k / META_DOSYASI) or {}).get("eklenme"),
         "hedefler": (json_oku(k / META_DOSYASI) or {}).get("hedefler") or [],
+        "etiketsiz": bool((json_oku(k / META_DOSYASI) or {}).get("etiketsiz")),
+        "pin_kaynak": (json_oku(k / META_DOSYASI) or {}).get("pin_kaynak"),
         "secilen_magaza": (json_oku(k / META_DOSYASI) or {}).get("magaza"),
         "gorseller": [g.name for g in resim[:10]], "gorsel_sayisi": len(resim),
         "numarali": sum(1 for g in resim[:10] if gorsel_numarasi(g) is not None),

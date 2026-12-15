@@ -355,6 +355,22 @@ def urun_dosya_ekle(uid):
     return jsonify({**urunler.urun_bilgisi(k), "eklenen": eklenen})
 
 
+@app.post("/api/urun-ayar")
+def urun_ayar():
+    """Urun bazinda ayarlar: etiketsiz (numarali gorsellere etiket basilmaz), pin_kaynak (pin icin gorsel)."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+    except KeyError as e:
+        return hata(e, 404)
+    meta = urunler.json_oku(k / urunler.META_DOSYASI) or {}
+    for alan in ("etiketsiz", "pin_kaynak"):
+        if alan in d:
+            meta[alan] = d[alan]
+    urunler.json_yaz(k / urunler.META_DOSYASI, meta)
+    return jsonify(urunler.urun_bilgisi(k))
+
+
 @app.post("/api/hedefler")
 def hedefler_kaydet():
     """Bekleyen urunlerin hedeflerini/magazasini gunceller (secim degisince)."""

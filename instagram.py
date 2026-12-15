@@ -237,10 +237,12 @@ def pin_gorsel(k, magaza):
     resim = urunler.gorseller(k)
     if not resim:
         return None
-    kaynak = resim[0]
+    secili = (urunler.json_oku(k / urunler.META_DOSYASI) or {}).get("pin_kaynak")
+    kaynak = next((g for g in resim if g.name == secili), resim[0])
     hedef = k / "_pin2.jpg"
     urun_f = k / urunler.URUN_DOSYASI
-    kaynaklar = [kaynak] + ([urun_f] if urun_f.exists() else [])
+    meta_f = k / urunler.META_DOSYASI
+    kaynaklar = [kaynak] + [x for x in (urun_f, meta_f) if x.exists()]
     if hedef.exists() and all(hedef.stat().st_mtime >= Path(x).stat().st_mtime for x in kaynaklar):
         return hedef
     urun = urunler.json_oku(urun_f) or {}
