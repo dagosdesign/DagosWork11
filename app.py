@@ -563,7 +563,8 @@ def genel_link(uid, magaza, tur="gonderi"):
     """Instagram'in gorseli cekebilmesi icin sifresiz ama tahmin edilemez link."""
     veri_ = [uid, magaza] if tur == "gonderi" else [uid, magaza, tur]
     uzanti = "mp4" if tur == "tiktok" else "jpg"
-    return f"{etsy_api.BASE_URL}/paylas/{_imzaci().dumps(veri_)}.{uzanti}"
+    # ?v=: Pinterest/Instagram ayni linki onbellekten kullanmasin diye her seferinde benzersiz
+    return f"{etsy_api.BASE_URL}/paylas/{_imzaci().dumps(veri_)}.{uzanti}?v={int(time.time())}"
 
 
 @app.get("/paylas/<jeton>.mp4")
