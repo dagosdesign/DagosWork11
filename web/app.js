@@ -246,10 +246,19 @@ function grupla(liste) {
     if (!gruplar.has(anahtar)) gruplar.set(anahtar, {ad: parca[parca.length - 1] || f.name.replace(/\.[^.]+$/, ""), dosyalar: []});
     gruplar.get(anahtar).dosyalar.push(f);
   }
-  return [...gruplar.values()].filter(g => g.dosyalar.some(f => GORSEL.test(f.name)));
+  for (const g of gruplar.values()) g.sadeceModel = !g.dosyalar.some(f => GORSEL.test(f.name));
+  return [...gruplar.values()];
 }
+const adNormal = s => (s || "").toLocaleLowerCase("tr").replace(/[^a-z0-9ğüşöçı]+/g, "");
 async function gruplariGonder(gruplar) {
-  if (!gruplar.length) return bildir("Bu klasörlerde görsel içeren ürün bulunamadı.", true);
+  // sadece model dosyasi olan klasor: ayni adli mevcut urune eklenir
+  for (const g of gruplar.filter(x => x.sadeceModel)) {
+    const hedef = urunler.find(u => adNormal(u.ad) === adNormal(g.ad));
+    if (!hedef) { bildir(`"${g.ad}" klasöründe görsel yok ve aynı adlı ürün bulunamadı.`, true); continue; }
+    await dosyaEkle(hedef.id, g.dosyalar);
+  }
+  gruplar = gruplar.filter(x => !x.sadeceModel);
+  if (!gruplar.length) return;
   $("#aktarim").classList.remove("gizli");
   let tamam = 0;
   for (const [i, g] of gruplar.entries()) {
@@ -286,6 +295,30 @@ async function gruplariGonder(gruplar) {
   $("#aktarimCubuk").style.width = "100%";
   $("#aktarimMetin").textContent = `${tamam} ürün siteye eklendi.`;
   setTimeout(() => $("#aktarim").classList.add("gizli"), 2500);
+  await urunleriYukle();
+}
+async function dosyaEkle(uid, dosyalar) {
+  const u = urunler.find(x => x.id === uid) || {ad: ""};
+  const fd = new FormData();
+  dosyalar.forEach(f => fd.append("dosya", f, f.name));
+  $("#aktarim").classList.remove("gizli");
+  const mb = dosyalar.reduce((t, f) => t + f.size, 0) / 1048576;
+  try {
+    await new Promise((coz, red) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", `/api/urun/${uid}/dosya`);
+      x.upload.onprogress = e => {
+        if (!e.lengthComputable) return;
+        $("#aktarimCubuk").style.width = `${(e.loaded / e.total) * 100}%`;
+        $("#aktarimMetin").textContent = `${u.ad}: dosyalar yükleniyor · %${Math.round(e.loaded / e.total * 100)} (${mb.toFixed(1)} MB)`;
+      };
+      x.onload = () => { let v = {}; try { v = JSON.parse(x.responseText); } catch {}
+        x.status < 300 ? coz(v) : red(new Error(v.hata || `Hata ${x.status}`)); };
+      x.onerror = () => red(new Error("Bağlantı koptu, tekrar dene."));
+      x.send(fd);
+    }).then(v => bildir(`${u.ad}: ${v.eklenen.length} dosya eklendi.`));
+  } catch (err) { bildir(`${u.ad}: ${err.message}`, true); }
+  setTimeout(() => $("#aktarim").classList.add("gizli"), 2000);
   await urunleriYukle();
 }
 const birak = $("#birak");
@@ -361,7 +394,10 @@ function urunKarti(u) {
         <div class="durum" data-durum></div>
         <div class="dugmeler">
           ${u.duzenle ? `<a href="${esc(u.duzenle)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Etsy'de aç</button></a>` : ""}
-          ${u.cults && u.cults.url ? `<a href="${esc(u.cults.url)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Cults3D'de aç</button></a>` : ""}
+          ${u.cults && u.cults.url ? `<a href="${esc(u.cults.url)}" target="_blank" rel="noopener"><button class="ikincil kucuk">Cults3D'de aç</button></a>`
+            : (u.islendi && md ? `<button class="kucuk" data-cults>Cults3D'ye gönder</button>` : "")}
+          <button class="ikincil kucuk" data-dosyaekle>Dosya ekle</button>
+          <input type="file" class="dosya-ekle-input" accept=".stl,.3mf,.zip,.obj,.step,.stp" multiple hidden>
           <button class="tehlike kucuk" data-sil>Sil</button>
         </div>
       </div>
@@ -468,6 +504,12 @@ herListe("click", async e => {
       const r = await api("/api/etsy-guncelle", {id, magaza: $("#magazaSec").value});
       urunDegistir(r); bildir(`Etsy'de güncellendi (${r.magaza}).`);
     } catch (err) { bildir(err.message, true); b.disabled = false; b.textContent = "Etsy'de güncelle"; }
+  }
+  if (e.target.hasAttribute("data-dosyaekle")) {
+    const inp = e.target.closest(".urun").querySelector(".dosya-ekle-input");
+    inp.onchange = () => { const f = [...inp.files]; inp.value = ""; if (f.length) dosyaEkle(id, f); };
+    inp.click();
+    return;
   }
   if (e.target.hasAttribute("data-cults")) {
     const u = urunler.find(x => x.id === id), mag = u.magaza || u.ig_magaza || $("#magazaSec").value;

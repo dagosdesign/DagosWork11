@@ -336,6 +336,25 @@ def _hedef_kaydet(k, hedefler, magaza=None):
     urunler.json_yaz(k / urunler.META_DOSYASI, meta)
 
 
+@app.post("/api/urun/<uid>/dosya")
+def urun_dosya_ekle(uid):
+    """Mevcut urune model dosyasi (STL/3MF/ZIP) ekler; ornegin Cults3D'ye sonradan gondermek icin."""
+    try:
+        k = urun_klasoru(uid)
+    except KeyError as e:
+        return hata(e, 404)
+    eklenen = []
+    for f in request.files.getlist("dosya"):
+        isim = guvenli_ad(f.filename)
+        if not isim or Path(isim).suffix.lower() not in urunler.MODEL_UZANTI:
+            continue
+        f.save(k / isim)
+        eklenen.append(isim)
+    if not eklenen:
+        return hata("Eklenecek STL / 3MF / ZIP dosyası yok.")
+    return jsonify({**urunler.urun_bilgisi(k), "eklenen": eklenen})
+
+
 @app.post("/api/hedefler")
 def hedefler_kaydet():
     """Bekleyen urunlerin hedeflerini/magazasini gunceller (secim degisince)."""
