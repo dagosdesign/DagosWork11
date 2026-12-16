@@ -156,7 +156,8 @@ def pano_sec(panolar_, metin):
     for p in panolar_:
         ad = re.sub(r"\s*-\s*3d models?\s*$", "", p["board_name"], flags=re.I).lower()
         ad = re.sub(r"[^a-z0-9 ]", " ", ad)
-        kel = [w for w in ad.split() if w not in BOS and len(w) > 2]
+        # cogul ekini at: "Valentines" panosu "valentine" urununu de yakalasin
+        kel = [w[:-1] if w.endswith("s") and len(w) > 4 else w for w in ad.split() if w not in BOS and len(w) > 2]
         es = [x for w in kel for x in ESANLAM.get(w, [])] + (ESANLAM["decor"] if "home decor" in ad else [])
         s = (3 if f" {ad.strip()} " in metin else 0) + sum(1 for w in kel if f" {w}" in metin) \
             + sum(1 for w in es if f" {w}" in metin)
