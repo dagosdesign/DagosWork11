@@ -364,7 +364,7 @@ def urun_ayar():
     except KeyError as e:
         return hata(e, 404)
     meta = urunler.json_oku(k / urunler.META_DOSYASI) or {}
-    for alan in ("etiketsiz", "pin_kaynak"):
+    for alan in ("etiketsiz", "pin_kaynak", "ig_numarali"):
         if alan in d:
             meta[alan] = d[alan]
     urunler.json_yaz(k / urunler.META_DOSYASI, meta)

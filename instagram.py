@@ -391,7 +391,11 @@ def karusel(k, magaza, n=6):
     k = Path(k)
     stil = magaza.get("etiket")
     sonuc = []
-    for i, g in enumerate(urunler.gorseller(k)[:n]):
+    liste = urunler.gorseller(k)
+    meta = urunler.json_oku(k / urunler.META_DOSYASI) or {}
+    if meta.get("ig_numarali"):  # urun ayari: Instagram'a sadece numarali gorseller (1.png, 2.png...)
+        liste = [g for g in liste if urunler.gorsel_numarasi(g) is not None] or liste
+    for i, g in enumerate(liste[:n]):
         hedef = k / f"_ig{i}.jpg"
         et = urunler.etiketli_gorsel(g, stil) if stil else None
         kaynak = Path(et) if et else g
