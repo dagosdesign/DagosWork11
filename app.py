@@ -698,6 +698,21 @@ def etsy_aciklama_getir():
         return hata(e)
 
 
+@app.post("/api/etsy-sifirla")
+def etsy_sifirla():
+    """Urunun Etsy kaydini arsivler; sonraki /api/yukle yeni bir draft acar (eski draft Etsy'de kalir)."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+    except KeyError as e:
+        return hata(e, 404)
+    f = k / urunler.SONUC_DOSYASI
+    eski = (urunler.json_oku(f) or {}).get("listing_id")
+    if f.exists():
+        f.rename(k / f"_etsy_eski_{int(time.time())}.json")
+    return jsonify({"eski_listing_id": eski})
+
+
 @app.post("/api/etsy-onar")
 def etsy_onar():
     """Etsy'deki draft'i duzeltir: aciklamayi magazanin Etsy metniyle degistirir, numarali gorselleri etiketli yukler."""
