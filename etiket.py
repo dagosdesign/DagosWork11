@@ -220,7 +220,30 @@ def hudarus_etiketi(im, sira=0):
     return im.convert("RGB")
 
 
-ETIKETLER = {"3dgs": dgs_etiketi, "hudarus": hudarus_etiketi}
+# ---------------------------------------------------------------- 3D Maker Studio: krem kart (yalnizca ana gorsel)
+def maker_etiketi(im, sira=0):
+    zemin, yazi, ince = (238, 233, 226, 245), (20, 20, 20), (20, 20, 20)
+    f1 = ImageFont.truetype(os.path.join(FONT_DIR, "PlayfairDisplay.ttf"), 64)
+    f2 = F("Montserrat.ttf", 22, "SemiBold")
+    olc = ImageDraw.Draw(im)
+    t1, t2 = "STL + 3MF File", "DIGITAL DOWNLOAD"
+    W = int(max(olc.textlength(t1, font=f1), genislik(olc, t2, f2, 7)) + 110)
+    H = 190
+    gx, gy, olc = yer_bul(im, W, H, ("sol_ust", "sag_ust", "sol_alt", "sag_alt"))
+    sp = Image.new("RGBA", (W + 1, H + 1), (0, 0, 0, 0))
+    d = ImageDraw.Draw(sp)
+    d.rectangle((0, 0, W, H), fill=zemin)
+    d.rectangle((12, 12, W - 12, H - 12), outline=ince + (200,), width=2)
+    w1 = d.textlength(t1, font=f1)
+    d.text(((W - w1) / 2, 34), t1, font=f1, fill=yazi)
+    d.line((W / 2 - 60, 122, W / 2 + 60, 122), fill=ince, width=2)
+    w2 = genislik(d, t2, f2, 7)
+    harf_aralikli(d, ((W - w2) / 2, 136), t2, f2, yazi, 7)
+    return sprite_bas(im, sp, gx, gy, olc).convert("RGB")
+
+
+ETIKETLER = {"3dgs": dgs_etiketi, "hudarus": hudarus_etiketi, "maker": maker_etiketi}
+SADECE_ANA = {"maker"}
 
 
 def kareye_yakin(src, tolerans=0.1):

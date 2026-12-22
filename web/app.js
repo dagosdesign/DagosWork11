@@ -105,7 +105,7 @@ function magazalariCiz() {
         <dt>Pinterest</dt><dd>${m.pinterest ? esc(m.pinterest) : "—"}</dd>
         <dt>Cults3D</dt><dd>${m.cults_bagli ? esc(m.cults_kullanici) + " · " + esc(m.cults_kategori_adi || m.cults_kategori) + " · " + CULTS_GOR[m.cults_gorunurluk || "DEACTIVATED"] : (m.cults_kullanici ? "Kategori seçilmedi" : "—")}</dd>
         <dt>Kapanış görseli</dt><dd>${{"3dgs": "3Dgs", "hudarus": "Hudarus", "workshopco": "WorkshopCo"}[m.kapanis] || "Yok"}</dd>
-        <dt>Ana görsel etiketi</dt><dd>${{"3dgs": "Teknik kart (lacivert-mercan)", "hudarus": "Köşe hapları (turuncu)"}[m.etiket] || "Yok"}</dd>
+        <dt>Ana görsel etiketi</dt><dd>${{"3dgs": "Teknik kart (lacivert-mercan)", "hudarus": "Köşe hapları (turuncu)", "maker": "Krem kart (sadece ana görsel)"}[m.etiket] || "Yok"}</dd>
         <dt>Keystring</dt><dd>${esc(m.keystring)}</dd>
       </dl>
       <div class="m-alt">

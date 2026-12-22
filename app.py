@@ -181,7 +181,7 @@ def magaza_kaydet():
         "kategori": (d.get("kategori") or "3D Printer Files").strip(),
         "otomatik_yenile": bool(d.get("otomatik_yenile", True)),
         "aciklama": d.get("aciklama") or "",
-        "etiket": d.get("etiket") if d.get("etiket") in ("3dgs", "hudarus") else "",
+        "etiket": d.get("etiket") if d.get("etiket") in ("3dgs", "hudarus", "maker") else "",
         "kapanis": d.get("kapanis") if d.get("kapanis") in urunler.KAPANIS else "",
         "instagram": (d.get("instagram") or "").strip().lstrip("@")[:60],
         "hashtag": " ".join((d.get("hashtag") or "").split())[:600],

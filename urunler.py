@@ -11,7 +11,7 @@ CULTS_DOSYASI = "cults_sonuc.json"
 URUN_DOSYASI = "etsy_urun.json"
 SONUC_DOSYASI = "etsy_sonuc.json"
 META_DOSYASI = "_meta.json"
-KAPANIS = {"3dgs": "3dgs.jpg", "hudarus": "hudarus.jpg", "workshopco": "workshopco.jpg"}    # her listing'in son gorseli
+KAPANIS = {"3dgs": "3dgs.jpg", "hudarus": "hudarus.jpg", "workshopco": "workshopco.jpg", "makerstudio": "makerstudio.jpg"}    # her listing'in son gorseli
 
 
 def kapanis_yolu(ad):
@@ -53,6 +53,9 @@ def etiketli_gorsel(kaynak, stil):
     import etiket
     kaynak = Path(kaynak)
     no = gorsel_numarasi(kaynak)
+    if stil in etiket.SADECE_ANA:   # bu stil yalnizca ana (ilk) gorsele basilir, numarali olmasa da
+        liste = gorseller(kaynak.parent)
+        no = 1 if liste and liste[0] == kaynak else None
     if not stil or stil not in etiket.ETIKETLER or no is None or not etiket.kareye_yakin(kaynak):
         return None
     if (json_oku(kaynak.parent / META_DOSYASI) or {}).get("etiketsiz"):   # bu urunde etiket istenmedi
