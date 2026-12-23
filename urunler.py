@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 GORSEL_UZANTI = {".jpg", ".jpeg", ".png", ".gif"}
-ETIKET_SURUM = 2   # etiket kodu degisince artir: eski onbellek dosyalari kullanilmaz
+ETIKET_SURUM = 3   # etiket kodu degisince artir: eski onbellek dosyalari kullanilmaz
 MODEL_UZANTI = {".stl", ".3mf", ".zip", ".obj", ".step", ".stp"}
 CULTS_DOSYASI = "cults_sonuc.json"
 URUN_DOSYASI = "etsy_urun.json"

@@ -222,23 +222,28 @@ def hudarus_etiketi(im, sira=0):
 
 # ---------------------------------------------------------------- 3D Maker Studio: krem kart (yalnizca ana gorsel)
 def maker_etiketi(im, sira=0):
-    zemin, yazi, ince = (238, 233, 226, 245), (20, 20, 20), (20, 20, 20)
-    f1 = ImageFont.truetype(os.path.join(FONT_DIR, "PlayfairDisplay.ttf"), 64)
-    f2 = F("Montserrat.ttf", 22, "SemiBold")
-    olc = ImageDraw.Draw(im)
-    t1, t2 = "STL + 3MF File", "DIGITAL DOWNLOAD"
-    W = int(max(olc.textlength(t1, font=f1), genislik(olc, t2, f2, 7)) + 110)
-    H = 190
-    gx, gy, olc = yer_bul(im, W, H, ("sol_ust", "sag_ust", "sol_alt", "sag_alt"))
-    sp = Image.new("RGBA", (W + 1, H + 1), (0, 0, 0, 0))
+    """Kemer: fildisi zemin, koyu altin yazi, altin ince cerceve (kapanis gorseliyle uyumlu)."""
+    zemin, yazi, cizgi, K = (250, 246, 236, 248), (110, 84, 40), (190, 150, 80), 3
+    pfi = ImageFont.truetype(os.path.join(FONT_DIR, "PlayfairDisplay-Italic.ttf"), 52 * K)
+    ms1, ms2 = F("Montserrat.ttf", 34 * K, "Bold"), F("Montserrat.ttf", 20 * K, "SemiBold")
+    W0, H0 = 330, 380
+    gx, gy, olc = yer_bul(im, W0, H0, ("sol_ust", "sag_ust", "sol_alt", "sag_alt"))
+    W, H = W0 * K, H0 * K
+    sp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(sp)
-    d.rectangle((0, 0, W, H), fill=zemin)
-    d.rectangle((12, 12, W - 12, H - 12), outline=ince + (200,), width=2)
-    w1 = d.textlength(t1, font=f1)
-    d.text(((W - w1) / 2, 34), t1, font=f1, fill=yazi)
-    d.line((W / 2 - 60, 122, W / 2 + 60, 122), fill=ince, width=2)
-    w2 = genislik(d, t2, f2, 7)
-    harf_aralikli(d, ((W - w2) / 2, 136), t2, f2, yazi, 7)
+    d.rectangle((0, W // 2, W, H), fill=zemin); d.pieslice((0, 0, W, W), 180, 360, fill=zemin)
+    m = 14 * K
+    d.arc((m, m, W - m, W - m), 180, 360, fill=cizgi, width=2 * K)
+    for xy in ((m, W // 2, m, H - m), (W - m, W // 2, W - m, H - m), (m, H - m, W - m, H - m)):
+        d.line(xy, fill=cizgi, width=2 * K)
+    def ort(y, t, f, ar=0):
+        w = genislik(d, t, f, ar)
+        if ar: harf_aralikli(d, ((W - w) / 2, y), t, f, yazi, ar)
+        else: d.text(((W - w) / 2, y), t, font=f, fill=yazi)
+    ort(78 * K, "Digital", pfi); ort(140 * K, "Download", pfi)
+    d.line((W / 2 - 40 * K, 222 * K, W / 2 + 40 * K, 222 * K), fill=cizgi, width=2 * K)
+    ort(246 * K, "STL + 3MF", ms1, 4 * K); ort(298 * K, "FILE", ms2, 10 * K)
+    sp = sp.resize((W0, H0), Image.LANCZOS)
     return sprite_bas(im, sp, gx, gy, olc).convert("RGB")
 
 
