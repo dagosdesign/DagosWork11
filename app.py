@@ -625,7 +625,11 @@ def paylas_gorsel(jeton):
 def dosya_linki(uid, ad, stil=""):
     """Cults'un indirebilmesi icin sifresiz, tahmin edilemez, dosya uzantili link."""
     jeton = URLSafeSerializer(app.config["SECRET_KEY"], salt="cults-dosya").dumps([uid, ad, stil])
-    return f"{etsy_api.BASE_URL}/dosya/{jeton}/{quote(ad)}"
+    # Cults dosya adini linkin son parcasindan aliyor ve %20'leri cozmeden gosteriyor:
+    # bosluk/ozel karakter yerine tire koy -> "Alpine-Cable-Car-02-Panel.3mf"
+    kok, _, uzanti = ad.rpartition(".")
+    temiz = re.sub(r"[^A-Za-z0-9]+", "-", kok or ad).strip("-") or "model"
+    return f"{etsy_api.BASE_URL}/dosya/{jeton}/{temiz}.{uzanti.lower() if kok else 'stl'}"
 
 
 @app.get("/dosya/<jeton>/<path:_ad>")
