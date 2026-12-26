@@ -737,7 +737,7 @@ def etsy_onar():
         if d.get("gorseller", True) and ist.m.get("etiket"):
             mevcut = sorted(ist.gorselleri_oku(lid), key=lambda g: g.get("rank") or 0)
             for sira, g in enumerate(urunler.gorseller(k)[:len(mevcut)], 1):
-                if urunler.gorsel_sirasi(g) is None:
+                if urunler.etiket_sirasi(g) is None:
                     continue
                 etiketli = urunler.etiketli_gorsel(g, ist.m["etiket"])
                 if not etiketli:
