@@ -47,12 +47,25 @@ def gorsel_numarasi(f):
     return int(m.group(1)) if m else None
 
 
+def gorsel_sirasi(kaynak):
+    """Etiket sirasi: adi numaraysa o numara; klasorde hic numarali gorsel yoksa
+    ("Heart Bloom 01 - ...png" gibi adlar) gorselin sirasi. Karisik klasorde numarasizlar None."""
+    kaynak = Path(kaynak)
+    no = gorsel_numarasi(kaynak)
+    if no is not None:
+        return no
+    liste = gorseller(kaynak.parent)
+    if any(gorsel_numarasi(g) is not None for g in liste):
+        return None
+    return liste.index(kaynak) + 1 if kaynak in liste else None
+
+
 def etiketli_gorsel(kaynak, stil):
     """Sadece adi numarayla baslayan, kareye yakin gorseller etiketlenir. Digerleri icin None.
     Etiketin kosesi gorsel numarasina gore doner (1: ilk kose, 2: ikinci kose ...)."""
     import etiket
     kaynak = Path(kaynak)
-    no = gorsel_numarasi(kaynak)
+    no = gorsel_sirasi(kaynak)
     if stil in etiket.SADECE_ANA:   # bu stil yalnizca ana (ilk) gorsele basilir, numarali olmasa da
         liste = gorseller(kaynak.parent)
         no = 1 if liste and liste[0] == kaynak else None
