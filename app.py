@@ -282,6 +282,46 @@ def urun_klasoru(uid):
     return k
 
 
+# ---------------------------------------------------------------- disk (1 GB Render diski dolunca)
+ONBELLEK_DESEN = ("_instagram_*.jpg", "_hikaye.jpg", "_pin*.jpg", "_tiktok.mp4", "_tmp_*", "_ig*.jpg", "_etiket*.jpg")
+
+
+def _boyut(p):
+    return sum(f.stat().st_size for f in Path(p).rglob("*") if f.is_file())
+
+
+@app.get("/api/disk")
+def disk_durum():
+    toplam, kullanilan, bos = shutil.disk_usage(veri.DATA)
+    urun = []
+    if veri.URUN_KOK.exists():
+        for k in veri.URUN_KOK.iterdir():
+            if k.is_dir():
+                onb = sum(f.stat().st_size for d in ONBELLEK_DESEN for f in k.glob(d) if f.is_file())
+                urun.append({"id": k.name, "ad": urunler.urun_adi(k), "mb": round(_boyut(k) / 1e6, 1),
+                             "onbellek_mb": round(onb / 1e6, 1)})
+    urun.sort(key=lambda u: -u["mb"])
+    return jsonify({"toplam_mb": round(toplam / 1e6), "kullanilan_mb": round(kullanilan / 1e6),
+                    "bos_mb": round(bos / 1e6), "urun_sayisi": len(urun), "urunler": urun[:40]})
+
+
+@app.post("/api/disk/temizle")
+def disk_temizle():
+    """Yeniden uretilebilen onbellek dosyalarini siler (etiketli/instagram/pin/hikaye gorselleri, tiktok videosu).
+    Orijinal gorsellere, model dosyalarina ve kayitlara dokunmaz."""
+    silinen = 0
+    if veri.URUN_KOK.exists():
+        for k in veri.URUN_KOK.iterdir():
+            if not k.is_dir():
+                continue
+            for d in ONBELLEK_DESEN:
+                for f in k.glob(d):
+                    if f.is_file():
+                        silinen += f.stat().st_size
+                        f.unlink()
+    return jsonify({"silinen_mb": round(silinen / 1e6, 1), "bos_mb": round(shutil.disk_usage(veri.DATA)[2] / 1e6)})
+
+
 def tum_urunler():
     if not veri.URUN_KOK.exists():
         return []
