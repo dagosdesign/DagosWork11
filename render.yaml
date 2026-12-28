@@ -17,4 +17,4 @@ services:
     disk:
       name: atolye-veri
       mountPath: /var/data
-      sizeGB: 1
+      sizeGB: 5
