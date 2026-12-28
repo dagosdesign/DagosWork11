@@ -846,6 +846,21 @@ def cults_baslik():
         return hata(e)
 
 
+@app.post("/api/cults-sifirla")
+def cults_sifirla():
+    """Urunun Cults kaydini arsivler; sonraki gonderim yeni creation acar (eskisi Cults'ta kalir)."""
+    d = request.get_json()
+    try:
+        k = urun_klasoru(d.get("id"))
+    except KeyError as e:
+        return hata(e, 404)
+    f = k / urunler.CULTS_DOSYASI
+    eski = (urunler.json_oku(f) or {}).get("url")
+    if f.exists():
+        f.rename(k / f"_cults_eski_{int(time.time())}.json")
+    return jsonify({"eski_url": eski})
+
+
 @app.post("/api/cults-gonder")
 def cults_gonder():
     d = request.get_json()
